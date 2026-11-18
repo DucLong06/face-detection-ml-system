@@ -1,0 +1,25 @@
+flowchart LR
+  W[("WIDER FACE\nraw images + labels")] -- "A11: manual download\naccept licence" --> LF
+
+  subgraph T1["T1 data core"]
+    LF["lakeFS OSS\nbranch per ingest\ncommit pinned by training"]
+    SW[("SeaweedFS S3\nbulk volume on HDD")]
+    LK["Lakekeeper\nIceberg REST catalog"]
+    PG[("CloudNativePG\nSSD")]
+    LF -- "objects" --> SW
+    LK -- "metadata" --> PG
+
+    LF -- "Bronze job\nPyIceberg + DuckDB" --> BR[("Iceberg Bronze\nraw manifest")]
+    BR -- "GX gate 1\nvalidate + dedupe" --> SV[("Iceberg Silver\nvalidated")]
+    SV -- "GX gate 2\nquality rules" --> GD[("Iceberg Gold\ntraining manifest\n+ per-image stats")]
+    BR --> LK
+    SV --> LK
+    GD --> LK
+
+    CW["Argo CronWorkflow\nscheduler"] -.-> BR
+    MZ["Marquez lineage\n(DATA-GOV profile)"] -.-> BR
+  end
+
+  GD -- "Gold snapshot\nreference window" --> EV["Evidently drift"]
+  GD -- "lakeFS commit +\nIceberg snapshot id" --> TR["T2 training\nlineage tags"]
+  GD -- "DuckDB\ntime travel" --> QA["exit test T1"]

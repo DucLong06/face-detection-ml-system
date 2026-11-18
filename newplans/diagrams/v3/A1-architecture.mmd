@@ -1,0 +1,41 @@
+flowchart TB
+  subgraph GH["CI/CD - GitHub public repo"]
+    A1x["GitHub Actions\nsign + SHA-pinned"] --> A2[("GHCR\nsigned images")]
+  end
+
+  A2 -- "pull only" --> K
+  K -- "git push\nbot commit deploy/promote" --> A1x
+
+  subgraph K["k3s cluster - GitOps (Argo CD pull)"]
+    direction TB
+    subgraph CORE["CORE always-on"]
+      C1["Argo CD\napp-of-apps\nprofile flags"]
+      C2["Istio ambient\n+ Gateway API"]
+      C3["cert-manager\nsealed-secrets\nKyverno CEL"]
+      C4["Prometheus\nAlertmanager\nGrafana\nPushgateway"]
+      C5["OTel Collector\nLoki\nJaeger v2"]
+      C6["SeaweedFS S3\nCloudNativePG\nlakeFS\nLakekeeper"]
+      C7["MLflow 3\nArgo Workflows"]
+      C8["KServe Standard\npredictor CPU"]
+    end
+    subgraph OD["ON-DEMAND - git profile flags"]
+      O1["TRAIN GPU"]
+      O3["SEC\nDATA-STREAM\nDATA-GOV\nDATA-EXT"]
+      O4["TRAIN-EXT\nSERVE-EXT\nOBS-EXT\nRAG-EXT optional"]
+    end
+  end
+
+  EN["Extra server (khi xin duoc)\nk3s agent node\ncho TRAIN / DATA groups"] -.->|"optional join"| K
+
+  subgraph LANES["Manual lanes - file handoff only"]
+    L1["Remote GPU workstation\nJ1 train / J2 TensorRT / J3 vLLM"]
+    L2["Colab Pro\nJ4"]
+    L3["VPS\nrestic backup"]
+  end
+
+  L1 -- "handoff/ ->\nimport_external_run.py" --> C7
+  L2 -- "handoff/" --> C7
+  K -- "restic nightly" --> L3
+
+  U["Long - admin via Tailscale\nkhong public endpoint"] --> C1
+  C8 -- "Cloudflare Tunnel\nchi khi demo - optional" --> DEMO["Portfolio demo\ntam thoi"]

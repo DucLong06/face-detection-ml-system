@@ -1,0 +1,24 @@
+flowchart TB
+  PR["KServe predictor\nstable - CPU"] -- "feature row per request\nbrightness, blur, size,\nface count, confidences" --> S3[("S3 Parquet\nhourly feature log")]
+
+  EV["Evidently CronJob\ncurrent vs Gold snapshot"] --> PGW["Pushgateway\ndrift_score"]
+  S3 --> EV
+  PGW --> PRR["PrometheusRule\nFaceDriftHigh for:10m"]
+  PRR --> AM["Alertmanager\nwebhook"]
+  AM --> AWE["Argo Workflows\n/api/v1/events"]
+  AWE --> WEB["WorkflowEventBinding\ntrigger retrain"]
+
+  subgraph RW["retrain workflow"]
+    R1["1 gpu-guard\nfree the GPU"] --> R2["2 snapshot\nlakeFS commit +\nIceberg snapshot"]
+    R2 --> R3["3 train\nGPU\npinned PyTorch\n-> MLflow"]
+    R3 --> R4["4 eval-gate\nmAP50 vs @champion\nstop if worse"]
+    R4 --> R5["5 export ONNX\n+ cosign sign-blob\nregister @challenger"]
+    R5 --> R6["6 deploy\ncandidate 5%\nHTTPRoute weight"]
+    R6 --> R7["7 analyze\nPromQL error + p95"]
+    R7 --> R8["8 approve\nArgo suspend\nhuman gate - Long"]
+    R8 --> R9["9 promote\nweight 100 + @champion\nor rollback commit"]
+  end
+
+  WEB --> R1
+  R9 -- "candidate traffic" --> PR
+  DI["Drift injector\nblur, brightness, noise,\ndownscale - repeatable"] -.-> PR

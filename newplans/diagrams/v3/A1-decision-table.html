@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: 'Segoe UI', system-ui, sans-serif; margin: 24px; background: #fff; color: #1a1a2e; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: #667; font-size: 13px; margin-bottom: 16px; }
+  h2 { font-size: 15px; margin: 18px 0 8px; border-left: 4px solid #1864ab; padding-left: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th { background: #1864ab; color: #fff; padding: 6px 8px; text-align: left; }
+  td { border: 1px solid #dde; padding: 5px 8px; vertical-align: top; }
+  tr:nth-child(even) td { background: #f4f7fb; }
+  .new { color: #0b7a3e; font-weight: 600; }
+  .old { color: #b3392f; text-decoration: line-through; }
+  .keep { color: #1864ab; font-weight: 600; }
+  .tag { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 8px; margin-right: 4px; }
+  .t-fit { background: #fde8e8; color: #b3392f; }
+  .t-dead { background: #efe6f7; color: #6d28d9; }
+  .t-sys { background: #e2f0e5; color: #0b7a3e; }
+</style>
+</head>
+<body>
+<h1>A1 Decision Record — Face Detection MLOps v3 (100% Local)</h1>
+<div class="sub">Duyệt 18/11/2026 · 1 node k3s (GitOps) + lane manual remote GPU/Colab + VPS backup · RAG bỏ khỏi core, không public endpoint</div>
+
+<h2>1. Thay thế — vì sao (12 deviation đã duyệt)</h2>
+<table>
+<tr><th>Vai trò</th><th>Cũ (bị thay)</th><th>Mới (A1)</th><th>Lý do / sys design pattern</th></tr>
+<tr><td>ML orchestration</td><td class="old">FULL Kubeflow</td><td class="new">Argo Workflows</td><td><span class="tag t-fit">fit hardware</span>Bundle Kubeflow ~8-10 GiB vượt ngân sách RAM của node; KFP compile ra Argo anyway — skill chuyển tiếp. Pattern: <b>engine nhẹ nhất trung thực</b>, tool nặng thành exercise -EXT</td></tr>
+<tr><td>Iceberg catalog</td><td class="old">lakeFS REST Catalog</td><td class="new">Lakekeeper + lakeFS OSS</td><td><span class="tag t-dead">dead/paid</span>lakeFS catalog là Enterprise-only — write-path T1 + reproducibility T4 đứng trên nền không tồn tại bản OSS. Tách: catalog mở (Lakekeeper) + versioning object (lakeFS OSS)</td></tr>
+<tr><td>Object store S3</td><td class="old">MinIO (bitnami)</td><td class="new">SeaweedFS</td><td><span class="tag t-dead">dead/paid</span>MinIO community archived, hết image từ 10/2025; Bitnami hết free 8/2025. Consumer chỉ cần S3 API → thay giấu mặt</td></tr>
+<tr><td>Logs</td><td class="old">ELK stack</td><td class="new">OTel Collector → Loki</td><td><span class="tag t-fit">fit hardware</span>ELK 3+ GiB always-on; Promtail/Filebeat EOL. Pattern: <b>OTel-first</b> — 1 collector cho log+metric+trace</td></tr>
+<tr><td>Ingress</td><td class="old">ingress-nginx</td><td class="new">Istio ambient + Gateway API</td><td><span class="tag t-dead">dead/paid</span>ingress-nginx retired 3/2026, hết security fix. 1 component cho ingress + mTLS + JWT + canary weights. Pattern: <b>Giờ Gateway API là default</b> (KServe + Flagger đều support)</td></tr>
+<tr><td>Trigger retrain</td><td class="old">Argo Events (3-pod bus)</td><td class="new">Argo Workflows event endpoint + WorkflowEventBinding</td><td><span class="tag t-sys">sys design</span>Bỏ 1 controller + event bus chỉ để nhận 1 webhook. Pattern: <b>ít moving parts hơn</b></td></tr>
+<tr><td>Serving</td><td class="old">KServe + Knative + Flagger</td><td class="new">KServe Standard mode, canary = HTTPRoute weights</td><td><span class="tag t-fit">fit hardware</span>Knative ~1 GiB không cần; canaryTrafficPercent buộc Knative. Plain Deployment dễ quan sát + canary bằng Git commit</td></tr>
+<tr><td>RAG stack</td><td class="old">RAGFlow + Langfuse v3</td><td class="new">BỎ khỏi core (RAG-EXT optional)</td><td>RAGFlow cần 16 GiB riêng + x86-only; Langfuse v3 kéo ClickHouse. Long chốt 18/11: không cần trong core → core còn 19.5 ngày</td></tr>
+<tr><td>Batch ETL</td><td class="old">Spark + Trino + Airflow</td><td class="new">PyIceberg + DuckDB trên Argo CronWorkflow</td><td><span class="tag t-sys">sys design</span>Metadata WIDER FACE vài trăm nghìn dòng — không cần JVM trong loop. Pattern: <b>đúng cỡ dữ liệu</b>; gốc thành DATA-* exercises</td></tr>
+<tr><td>Tracing</td><td class="old">Jaeger v1</td><td class="new">Jaeger v2</td><td><span class="tag t-dead">dead/paid</span>v1 EOL 12/2025; v2 = OTel Collector distribution (khớp pattern OTel-first)</td></tr>
+<tr><td>vLLM local</td><td class="old">vLLM trên GPU local</td><td class="new">Chỉ trên remote GPU workstation (manual J3)</td><td><span class="tag t-fit">fit hardware</span>GPU local không thuộc các thế hệ vLLM hỗ trợ. Pattern: <b>lane manual + handoff file</b></td></tr>
+<tr><td>Cluster</td><td class="old">kind / k3s multi-node</td><td class="new">k3s single-node (+ agent khi có server)</td><td>1 máy → single-node; server xin được sau này join làm agent node cho TRAIN/DATA (profile flag EXTRA-NODES), thiết kế không đổi</td></tr>
+</table>
+
+<h2>2. Giữ nguyên (đã đúng từ trước)</h2>
+<table>
+<tr><th>Thành phần</th><th>Vì sao giữ</th></tr>
+<tr><td class="keep">Monorepo + Argo CD pull GitOps</td><td>Mọi deploy khai báo từ git; exit test T0a: bootstrap lại cluster = chạy 1 script</td></tr>
+<tr><td class="keep">GitHub Actions (SHA-pinned) + cosign keyless + GHCR</td><td>Sau vụ Trivy-action compromised 3/2026 → pin commit SHA; ImageValidatingPolicy chặn ảnh không ký tại admission</td></tr>
+<tr><td class="keep">Kyverno (CEL) governance</td><td>Ép quota/netpol/labels mọi namespace — nhưng viết bằng ValidatingPolicy (ClusterPolicy bị remove)</td></tr>
+<tr><td class="keep">Keycloak 6 roles + sealed-secrets</td><td>SSO RBAC đúng yêu cầu portfolio; sealed-secrets đủ cho single-node (Vault/OpenBao = SEC-EXT)</td></tr>
+<tr><td class="keep">Evidently 0.7 + MLflow 3 (aliases) + GX 1.x</td><td>Trái tim T4 drift loop; MLflow 3 tracing thay luôn LLM observability ở scale homelab</td></tr>
+<tr><td class="keep">Human approval gate (Argo suspend)</td><td>Không auto-promote — Long resume/stop mỗi lần retrain, by design</td></tr>
+<tr><td class="keep">Qdrant hybrid + Ollama (RAG-EXT)</td><td>Khi bật exercise: Qdrant hybrid thay 2 DB (Qdrant+Typesense); Ollama là LLM chạy được trên GPU local</td></tr>
+</table>
+
+<h2>3. Bỏ hẳn + chạy ở đâu khác</h2>
+<table>
+<tr><th>Tool</th><th>Xử lý</th><th>Lý do</th></tr>
+<tr><td>Iter8, Typesense, Knative, Thanos (core)</td><td>Bỏ</td><td>Iter8 chết từ 2024; Typesense trùng Qdrant hybrid; Knative 1 GiB thừa; single-node không có HA để federate</td></tr>
+<tr><td>TensorRT / Triton GPU</td><td>Remote GPU workstation manual J2 (chỉ mang số về)</td><td>Không build được trên GPU local; engine không portable giữa GPU</td></tr>
+<tr><td>vLLM, train nặng</td><td>Remote GPU workstation J1/J3 + Colab J4, handoff folder → MLflow</td><td>Truyền thống constraint: lane remote là manual batch, không bao giờ online dependency</td></tr>
+</table>
+</body>
+</html>

@@ -1,0 +1,21 @@
+flowchart LR
+  P0["P0 · 1d\nA1 sign-off\nspikes S1-S6\nfix guide traps"]
+  T0a["T0a · 3d\nk3s + ArgoCD\nIstio ambient\nface-detect chart"]
+  T6a["T6a · 1d\nPrometheus, OTel,\nLoki, Jaeger v2"]
+  T0b["T0b · 2d\nKyverno CEL\nmTLS STRICT\nsealed-secrets\nKeycloak SEC"]
+  T1["T1 · 3d\nSeaweedFS, CNPG,\nlakeFS, Lakekeeper\nBronze-Silver-Gold"]
+  T2["T2 · 3d\nMLflow 3\ntrain pinned wheels\nONNX + cosign"]
+  T3["T3 · 2d\nKServe Standard\nweighted HTTPRoute"]
+  T4["T4 · 3d\nDRIFT LOOP\nmilestone\nhuman gate"]
+  T6b["T6b · 1.5d\nrestic + restore drill\ndashboards"]
+
+  P0 --> T0a --> T6a --> T0b --> T1 --> T2 --> T3 --> T4 --> T6b
+
+  EXT["-EXT exercises opt-in\nDATA-STREAM · DATA-GOV · DATA-EXT\nTRAIN-EXT · SERVE-EXT · OBS-EXT\nRAG-EXT · SEC-EXT · remote GPU lane"]
+  T1 -.-> EXT
+  T2 -.-> EXT
+  T3 -.-> EXT
+  T6b -.-> EXT
+
+  CORE["Core 19.5 working days\n~5 weeks"]
+  T6b --> CORE
