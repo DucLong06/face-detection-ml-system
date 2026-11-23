@@ -75,6 +75,37 @@ async def check_health():
     return {'status': 'healthy'}
 
 
+@app.post("/detect/faces")
+async def detect_faces_json(file: bytes = File(...)):
+    """Return detections as JSON (pixel coordinates of the input image)."""
+    start_time = time.time()
+
+    input_image = convert_bytes_to_image(file)
+    predictions = detect_faces_in_image(input_image)
+
+    boxes = [
+        {
+            "xmin": float(row.xmin),
+            "ymin": float(row.ymin),
+            "xmax": float(row.xmax),
+            "ymax": float(row.ymax),
+            "confidence": float(row.confidence),
+            "class_id": int(row.class_id),
+            "class_name": str(row.class_name),
+        }
+        for row in predictions.itertuples(index=False)
+    ]
+    execution_time = time.time() - start_time
+    logger.info(f"Processing time: {execution_time:.2f} seconds")
+
+    return {
+        "total_faces": len(boxes),
+        "image": {"width": input_image.width, "height": input_image.height},
+        "boxes": boxes,
+        "processing_time": round(execution_time, 3),
+    }
+
+
 @app.post("/detect/faces/image")
 async def detect_faces_image(file: bytes = File(...)):
     start_time = time.time()

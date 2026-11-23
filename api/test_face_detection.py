@@ -39,6 +39,32 @@ def test_face_detection_endpoint():
     print(f"Processing time: {response.headers['X-Processing-Time']} seconds")
 
 
+def test_face_detection_json_endpoint():
+    """
+    The JSON endpoint returns one box per detected face, inside the image bounds.
+    """
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(current_dir, "test_face.jpg"), "rb") as image_file:
+        image_bytes = image_file.read()
+
+    response = client.post(
+        "/detect/faces",
+        files={"file": ("test_face.jpg", image_bytes, "image/jpeg")}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total_faces"] == len(body["boxes"])
+    assert body["total_faces"] >= 1, "Test image contains faces"
+
+    width, height = body["image"]["width"], body["image"]["height"]
+    for box in body["boxes"]:
+        assert 0 <= box["xmin"] < box["xmax"] <= width
+        assert 0 <= box["ymin"] < box["ymax"] <= height
+        assert 0.5 <= box["confidence"] <= 1.0
+        assert isinstance(box["class_name"], str)
+
+
 def test_health_endpoint():
     """
     Test the health check endpoint
