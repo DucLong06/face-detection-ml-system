@@ -1,0 +1,14 @@
+.git
+.claude
+.vscode
+docs
+plans
+newplans
+notebooks
+images
+charts
+infrastructure
+monitoring
+custom_images
+**/__pycache__
+**/.pytest_cache

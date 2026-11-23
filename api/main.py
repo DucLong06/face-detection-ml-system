@@ -11,20 +11,14 @@ from my_yolo import (
 import time
 import os
 from opentelemetry import trace
-from opentelemetry.exporter.jaeger.thrift import JaegerExporter
 from opentelemetry.sdk.resources import SERVICE_NAME, Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
-from opentelemetry.trace import get_tracer_provider, set_tracer_provider
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from loguru import logger
-import socket
-from contextlib import closing
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 from starlette.types import ASGIApp
-from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
-    OTLPSpanExporter as OTLPSpanExporterGRPC,
-)
+from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.logging import LoggingInstrumentor
 
 # Initialize FastAPI app
@@ -38,39 +32,42 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-# Get configuration from environment variables
-OTLP_GRPC_ENDPOINT = os.environ.get("OTLP_GRPC_ENDPOINT", "jaeger-jaeger.tracing.svc.cluster.local:4317")
+# Tracing is OTLP only. The collector endpoint comes from the environment:
+# OTEL_EXPORTER_OTLP_ENDPOINT (standard) or OTLP_GRPC_ENDPOINT (legacy name).
+# With neither set, spans are created but not exported.
+OTLP_ENDPOINT = (
+    os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT")
+    or os.environ.get("OTLP_GRPC_ENDPOINT")
+)
+OTLP_INSECURE = os.environ.get("OTEL_EXPORTER_OTLP_INSECURE", "true").lower() == "true"
+SERVICE = os.environ.get("OTEL_SERVICE_NAME", "face-detection")
 
 
-def setting_jaeger(app: ASGIApp, log_correlation: bool = True) -> None:
+def setup_tracing(app: ASGIApp, log_correlation: bool = True) -> None:
     try:
-        # set the tracer provider
         tracer = TracerProvider(
-            resource=Resource.create({SERVICE_NAME: "face-detection"}),
+            resource=Resource.create({SERVICE_NAME: SERVICE}),
             sampler=ALWAYS_ON
         )
         trace.set_tracer_provider(tracer)
 
-        otlp_exporter = OTLPSpanExporterGRPC(
-            endpoint=OTLP_GRPC_ENDPOINT,
-            insecure=True
-        )
-
-        logger.info(f"Configuring OTLP exporter with endpoint: {OTLP_GRPC_ENDPOINT}")
-
-        # Remove the shutdown() call that was causing the issue
-        tracer.add_span_processor(BatchSpanProcessor(otlp_exporter))
+        if OTLP_ENDPOINT:
+            exporter = OTLPSpanExporter(endpoint=OTLP_ENDPOINT, insecure=OTLP_INSECURE)
+            tracer.add_span_processor(BatchSpanProcessor(exporter))
+            logger.info(f"OTLP trace export enabled, endpoint: {OTLP_ENDPOINT}")
+        else:
+            logger.info("No OTLP endpoint configured, trace export disabled")
 
         if log_correlation:
             LoggingInstrumentor().instrument(set_logging_format=True)
         FastAPIInstrumentor.instrument_app(app, tracer_provider=tracer)
-        logger.info("Jaeger instrumentation completed successfully")
+        logger.info("Tracing instrumentation completed successfully")
     except Exception as e:
-        logger.error(f"Failed to set up Jaeger instrumentation: {str(e)}")
+        logger.error(f"Failed to set up tracing instrumentation: {str(e)}")
         raise  # Re-raise the exception to make setup failures visible
 
 
-setting_jaeger(app)
+setup_tracing(app)
 
 
 @app.get('/health')

@@ -18,8 +18,8 @@ pipeline {
                     echo 'Running tests...'
                     // Build a temporary test image
                     sh '''
-                        docker build -t test-image -f Dockerfile .
-                        docker run --rm test-image bash -c "cd /app/api && pytest -v"
+                        docker build --target test -t test-image -f Dockerfile .
+                        docker run --rm test-image
                         docker rmi test-image
                     '''
                 }

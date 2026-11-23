@@ -1,5 +1,6 @@
 from PIL import Image
 import io
+import os
 import pandas as pd
 import numpy as np
 from ultralytics import YOLO
@@ -8,7 +9,11 @@ from loguru import logger
 
 # Initialize the YOLOv11 face detection model
 logger.info("Loading YOLOv11 face detection model")
-face_detection_model = YOLO("../models/yolov11n-face.pt")
+MODEL_PATH = os.environ.get(
+    "MODEL_PATH",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "yolov11n-face.pt"),
+)
+face_detection_model = YOLO(MODEL_PATH)
 logger.info("Face detection model loaded successfully")
 
 

@@ -1,19 +1,19 @@
-ultralytics==8.3.21
-uvicorn==0.32.0
-gunicorn==23.0.0
-fastapi==0.115.3
-loguru==0.7.2
-python-multipart==0.0.12
-opentelemetry-api
-opentelemetry-sdk
-opentelemetry-instrumentation-fastapi
-opentelemetry-exporter-jaeger
-opentelemetry-instrumentation-logging 
-opentelemetry-exporter-otlp==1.24.0
-opentelemetry-exporter-otlp-proto-grpc
-ansible==8.3.0
-requests==2.31.0
-google-auth==2.28.1
-pytest==7.4.0
-httpx==0.24.1
-pytest-asyncio==0.21.1
+# Runtime dependencies of the serving API (CPU inference).
+# Dev/test extras live in requirements-dev.txt.
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+torch==2.15.0+cpu
+torchvision==0.29.2+cpu
+ultralytics==8.4.216
+pandas==3.1.1
+fastapi==0.165.0
+uvicorn==0.54.0
+python-multipart==0.0.34
+loguru==0.8.0
+
+# Tracing: OTLP only
+opentelemetry-api==1.45.2
+opentelemetry-sdk==1.45.2
+opentelemetry-exporter-otlp-proto-grpc==1.45.2
+opentelemetry-instrumentation-fastapi==0.66b2
+opentelemetry-instrumentation-logging==0.66b2
