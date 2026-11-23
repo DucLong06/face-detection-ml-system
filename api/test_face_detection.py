@@ -72,3 +72,41 @@ def test_health_endpoint():
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "healthy"}
+
+
+def _sample(text: str, name: str) -> float:
+    """Sum every sample of a metric family in a Prometheus text exposition."""
+    total = 0.0
+    for line in text.splitlines():
+        if line.startswith(name + "{") or line.startswith(name + " "):
+            total += float(line.rsplit(" ", 1)[1])
+    return total
+
+
+def test_metrics_endpoint():
+    """
+    /metrics exposes request and inference metrics, and they move with traffic.
+    """
+    before = client.get("/metrics")
+    assert before.status_code == 200
+    assert before.headers["content-type"].startswith("text/plain")
+
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(current_dir, "test_face.jpg"), "rb") as image_file:
+        image_bytes = image_file.read()
+    response = client.post(
+        "/detect/faces",
+        files={"file": ("test_face.jpg", image_bytes, "image/jpeg")}
+    )
+    faces = response.json()["total_faces"]
+    client.get("/no-such-path")
+
+    after = client.get("/metrics").text
+    inference = "face_detection_inference_duration_seconds_count"
+    assert _sample(after, inference) == _sample(before.text, inference) + 1
+    confidence = "face_detection_confidence_count"
+    assert _sample(after, confidence) == _sample(before.text, confidence) + faces
+    assert 'handler="/detect/faces",method="POST",status="200"' in after
+    assert 'handler="unmatched",method="GET",status="404"' in after
+    # The scrape endpoint does not count itself.
+    assert 'handler="/metrics"' not in after

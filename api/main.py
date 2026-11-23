@@ -20,6 +20,7 @@ from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 from starlette.types import ASGIApp
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.logging import LoggingInstrumentor
+from metrics import observe_detections, setup_metrics
 
 # Initialize FastAPI app
 app = FastAPI()
@@ -68,6 +69,15 @@ def setup_tracing(app: ASGIApp, log_correlation: bool = True) -> None:
 
 
 setup_tracing(app)
+setup_metrics(app)
+
+
+def run_inference(image):
+    """Run the detector and record inference metrics."""
+    start = time.perf_counter()
+    predictions = detect_faces_in_image(image)
+    observe_detections(time.perf_counter() - start, predictions["confidence"])
+    return predictions
 
 
 @app.get('/health')
@@ -81,7 +91,7 @@ async def detect_faces_json(file: bytes = File(...)):
     start_time = time.time()
 
     input_image = convert_bytes_to_image(file)
-    predictions = detect_faces_in_image(input_image)
+    predictions = run_inference(input_image)
 
     boxes = [
         {
@@ -111,7 +121,7 @@ async def detect_faces_image(file: bytes = File(...)):
     start_time = time.time()
 
     input_image = convert_bytes_to_image(file)
-    predictions = detect_faces_in_image(input_image)
+    predictions = run_inference(input_image)
     annotated_image = draw_detection_boxes(
         image=input_image,
         detections=predictions
