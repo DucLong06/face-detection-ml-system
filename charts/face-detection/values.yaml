@@ -1,13 +1,48 @@
 image:
   repository: longhd06/face-detection
   tag: "latest"
-  pullPolicy: Always
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
 
 service:
-  type: LoadBalancer
+  type: ClusterIP
   targetPort: 8000
   port: 8000
 
-ingress:
+# Requests only; limits are intentionally not set.
+resources:
+  requests:
+    memory: 512Mi
+    cpu: 300m
+
+# Extra environment variables for the container.
+env: {}
+
+tracing:
+  # OTLP gRPC endpoint of the collector, e.g. http://otel-collector.observability:4317
+  # Empty disables trace export.
+  otlpEndpoint: ""
+
+# Probe budgets are generous: model load on a cold node can be slow.
+probes:
+  startup:
+    periodSeconds: 5
+    failureThreshold: 60
+    timeoutSeconds: 5
+  readiness:
+    periodSeconds: 10
+    timeoutSeconds: 5
+  liveness:
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 6
+
+# Gateway API route (replaces the former nginx Ingress).
+httpRoute:
   enabled: true
-  host: face-detection.local
+  hostnames:
+    - face-detection.local
+  parentRefs:
+    - name: public-gateway
+      namespace: istio-ingress
