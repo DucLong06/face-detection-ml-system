@@ -4,28 +4,33 @@ Argo CD app-of-apps. Everything under `apps/` and `charts/` is delivered by
 Argo CD; the only manual steps are installing Argo CD and the root chart.
 
 ```bash
-helm repo add argo https://argoproj.github.io/argo-helm
-
-# 1. Argo CD itself
-helm upgrade --install argocd argo/argo-cd --version 10.18.2 \
-  -n argocd --create-namespace -f bootstrap/argocd-values.yaml --wait
-
-# 2. Root chart: renders one Application per platform component
-helm template root bootstrap -n argocd | kubectl apply -n argocd -f -
+scripts/bootstrap-cluster.sh
 ```
 
-Useful overrides for step 2:
+The script is safe to re-run and does two things:
+
+1. `helm upgrade --install` Argo CD with `bootstrap/argocd-values.yaml`
+2. renders the root chart (one Application per platform component) and applies it
+
+| Variable | Purpose |
+|----------|---------|
+| `TARGET_REVISION` | Branch or tag Argo CD tracks (default `main`) |
+| `ARGOCD_EXTRA_VALUES` | Extra Argo CD values file kept outside git |
+| `ROOT_EXTRA_VALUES` | Extra root chart values file kept outside git |
+| `DRY_RUN=1` | Validate against the API server, change nothing |
+| `WAIT=1` | Block until every Application is Synced and Healthy |
+
+Root chart values worth overriding (through `ROOT_EXTRA_VALUES`):
 
 | Value | Purpose |
 |-------|---------|
-| `targetRevision` | Branch or tag Argo CD tracks (default `main`) |
 | `profiles.<name>` | Switch an app group on or off |
 | `istio.cni.confDir`, `istio.cni.binDir` | CNI locations when the node does not use the chart defaults |
 | `faceDetection.image.repository`, `faceDetection.image.tag` | Image override for the API |
 
 If the cluster reaches the internet through an HTTP proxy, pass it to the
-Argo CD repo server at install time from your environment
-(`repoServer.env`), never from a committed file.
+Argo CD repo server (`repoServer.env`) through `ARGOCD_EXTRA_VALUES`,
+never from a committed file.
 
 The gateway is ClusterIP only. Smoke test from the node:
 
