@@ -1,0 +1,22 @@
+# Pushgateway for batch jobs (drift reports, GPU gauges) that cannot be
+# scraped directly. Requests only; limits are intentionally not set.
+fullnameOverride: pushgateway
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+
+# Keep the last pushed values across restarts.
+persistentVolume:
+  enabled: true
+  size: 1Gi
+
+extraArgs:
+  - --persistence.file=/data/pushgateway.data
+  - --persistence.interval=5m
+
+serviceMonitor:
+  enabled: true
+  namespace: observability
+  honorLabels: true

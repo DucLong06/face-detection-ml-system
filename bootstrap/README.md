@@ -28,6 +28,22 @@ Root chart values worth overriding (through `ROOT_EXTRA_VALUES`):
 | `istio.cni.confDir`, `istio.cni.binDir` | CNI locations when the node does not use the chart defaults |
 | `faceDetection.image.repository`, `faceDetection.image.tag` | Image override for the API |
 
+Profiles:
+
+| Profile | Default | Apps |
+|---------|---------|------|
+| `core` | on | cert-manager, Istio ambient, gateway, face-detection API |
+| `telemetry` | off | kube-prometheus-stack, Pushgateway, Loki, Jaeger, OpenTelemetry Collector (namespace `observability`, values in `apps/telemetry/`) |
+
+Before switching `telemetry` on, create the Grafana admin Secret once:
+
+```bash
+kubectl create namespace observability
+kubectl -n observability create secret generic grafana-admin \
+  --from-literal=admin-user=admin \
+  --from-literal=admin-password="$(openssl rand -base64 24)"
+```
+
 If the cluster reaches the internet through an HTTP proxy, pass it to the
 Argo CD repo server (`repoServer.env`) through `ARGOCD_EXTRA_VALUES`,
 never from a committed file.

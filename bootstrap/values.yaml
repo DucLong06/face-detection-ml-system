@@ -11,6 +11,10 @@ destinationServer: https://kubernetes.default.svc
 # Profile flags: turning a profile off prunes its workloads.
 profiles:
   core: true
+  # Prometheus, Alertmanager, Grafana, Pushgateway, Loki, Jaeger and the
+  # OpenTelemetry Collector. Needs a Secret named grafana-admin (keys
+  # admin-user, admin-password) in the telemetry namespace.
+  telemetry: false
 
 certManager:
   enabled: true
@@ -31,3 +35,16 @@ faceDetection:
     # Empty keeps the chart default.
     repository: ""
     tag: ""
+
+telemetry:
+  namespace: observability
+  kubePrometheusStack:
+    version: 93.9.0
+  pushgateway:
+    version: 3.11.2
+  loki:
+    version: 21.5.0
+  jaeger:
+    version: 4.20.0
+  otelCollector:
+    version: 0.182.0

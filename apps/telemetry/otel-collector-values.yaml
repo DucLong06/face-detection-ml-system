@@ -1,0 +1,84 @@
+# OpenTelemetry Collector, one per node:
+#   pod logs (files)  -> Loki   (OTLP over HTTP)
+#   OTLP traces       -> Jaeger (OTLP over gRPC)
+# Metrics are scraped by Prometheus directly, so there is no metrics pipeline.
+# Requests only; limits are intentionally not set.
+mode: daemonset
+fullnameOverride: otel-collector
+
+image:
+  repository: otel/opentelemetry-collector-contrib
+
+presets:
+  logsCollection:
+    enabled: true
+    includeCollectorLogs: false
+    # Checkpoints would need a writable host path; a restart re-reads from
+    # the tail instead.
+    storeCheckpoints: false
+  kubernetesAttributes:
+    enabled: true
+
+# Applications reach the collector through the Service, never a host port.
+service:
+  enabled: true
+
+ports:
+  otlp:
+    hostPort: null
+  otlp-http:
+    hostPort: null
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+  metrics:
+    enabled: true
+
+podMonitor:
+  enabled: true
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    prometheus: null
+  processors:
+    batch:
+      send_batch_size: 1024
+      timeout: 5s
+  exporters:
+    otlp_grpc/jaeger:
+      endpoint: jaeger.observability.svc:4317
+      tls:
+        insecure: true
+    otlp_http/loki:
+      endpoint: http://loki.observability.svc:3100/otlp
+  service:
+    pipelines:
+      metrics: null
+      traces:
+        receivers:
+          - otlp
+        processors:
+          - memory_limiter
+          - batch
+        exporters:
+          - otlp_grpc/jaeger
+      logs:
+        receivers:
+          - otlp
+        processors:
+          - memory_limiter
+          - batch
+        exporters:
+          - otlp_http/loki

@@ -1,0 +1,147 @@
+# Metrics and alerting core: Prometheus, Alertmanager, Grafana,
+# kube-state-metrics and node-exporter, trimmed for a single-node cluster.
+# Requests only; limits are intentionally not set.
+# Volumes use the cluster default StorageClass.
+fullnameOverride: kps
+
+# Single-binary Kubernetes distributions do not expose these as separate
+# scrape targets.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeProxy: false
+    windows: false
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 96Mi
+
+prometheus:
+  prometheusSpec:
+    retention: 15d
+    retentionSize: 8GB
+    # Pick up ServiceMonitor/PodMonitor/PrometheusRule objects from every
+    # namespace, not only the ones labelled with this release.
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+    # WAL replay can be slow on rotational storage.
+    maximumStartupDurationSeconds: 1800
+    resources:
+      requests:
+        cpu: 100m
+        memory: 768Mi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 10Gi
+
+alertmanager:
+  alertmanagerSpec:
+    retention: 120h
+    resources:
+      requests:
+        cpu: 10m
+        memory: 48Mi
+    storage:
+      volumeClaimTemplate:
+        spec:
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 1Gi
+  # Routing skeleton. Real receivers (chat notification, workflow trigger)
+  # are attached later through secrets that never live in git.
+  config:
+    route:
+      receiver: "null"
+      group_by:
+        - namespace
+        - alertname
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 12h
+      routes:
+        - receiver: "null"
+          matchers:
+            - alertname = "Watchdog"
+    receivers:
+      - name: "null"
+
+grafana:
+  fullnameOverride: grafana
+  defaultDashboardsTimezone: browser
+  # Admin credentials come from a Secret created at bootstrap time
+  # (keys: admin-user, admin-password); nothing is stored in git.
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  # Dashboards and datasources are provisioned from ConfigMaps, so Grafana
+  # itself stays stateless.
+  persistence:
+    enabled: false
+  testFramework:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+  sidecar:
+    dashboards:
+      searchNamespace: ALL
+    datasources:
+      searchNamespace: ALL
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki.observability.svc:3100
+      jsonData:
+        derivedFields:
+          - name: trace_id
+            matcherType: label
+            matcherRegex: trace_id
+            datasourceUid: jaeger
+            url: "$${__value.raw}"
+    - name: Jaeger
+      uid: jaeger
+      type: jaeger
+      access: proxy
+      url: http://jaeger.observability.svc:16686
+
+kube-state-metrics:
+  fullnameOverride: kube-state-metrics
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+
+prometheus-node-exporter:
+  fullnameOverride: node-exporter
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi

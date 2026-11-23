@@ -1,0 +1,46 @@
+{{- if .Values.profiles.telemetry }}
+{{- $root := . }}
+{{- $t := .Values.telemetry }}
+{{- $apps := list
+  (dict "name" "kube-prometheus-stack" "repo" "https://prometheus-community.github.io/helm-charts" "chart" "kube-prometheus-stack" "version" $t.kubePrometheusStack.version "values" "kube-prometheus-stack-values.yaml" "wave" "2")
+  (dict "name" "pushgateway" "repo" "https://prometheus-community.github.io/helm-charts" "chart" "prometheus-pushgateway" "version" $t.pushgateway.version "values" "pushgateway-values.yaml" "wave" "3")
+  (dict "name" "loki" "repo" "https://grafana-community.github.io/helm-charts" "chart" "loki" "version" $t.loki.version "values" "loki-values.yaml" "wave" "3")
+  (dict "name" "jaeger" "repo" "https://jaegertracing.github.io/helm-charts" "chart" "jaeger" "version" $t.jaeger.version "values" "jaeger-values.yaml" "wave" "3")
+  (dict "name" "otel-collector" "repo" "https://open-telemetry.github.io/opentelemetry-helm-charts" "chart" "opentelemetry-collector" "version" $t.otelCollector.version "values" "otel-collector-values.yaml" "wave" "4")
+}}
+{{- range $apps }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ .name }}
+  namespace: {{ $root.Values.argocdNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ .wave | quote }}
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ $root.Values.project }}
+  destination:
+    server: {{ $root.Values.destinationServer }}
+    namespace: {{ $t.namespace }}
+  sources:
+    - repoURL: {{ .repo }}
+      chart: {{ .chart }}
+      targetRevision: {{ .version }}
+      helm:
+        releaseName: {{ .name }}
+        valueFiles:
+          - $values/apps/telemetry/{{ .values }}
+    - repoURL: {{ $root.Values.repoURL }}
+      targetRevision: {{ $root.Values.targetRevision }}
+      ref: values
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+{{- end }}
+{{- end }}
