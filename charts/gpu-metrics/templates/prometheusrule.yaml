@@ -1,0 +1,45 @@
+{{- if .Values.rules.enabled }}
+{{- $sel := printf "job=%q" .Values.pushgateway.job }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}
+    {{- with .Values.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: {{ .Release.Name }}.rules
+      rules:
+        - alert: GpuMetricsStale
+          expr: |
+            absent(push_time_seconds{ {{- $sel -}} })
+              or
+            time() - push_time_seconds{ {{- $sel -}} } > {{ .Values.rules.staleAfterSeconds }}
+          for: {{ .Values.rules.staleFor }}
+          labels:
+            severity: warning
+          annotations:
+            summary: GPU gauges have not been pushed recently.
+        - alert: GpuTemperatureHigh
+          expr: gpu_temperature_celsius{ {{- $sel -}} } > {{ .Values.rules.temperatureCelsius }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: GPU {{ "{{ $labels.gpu }}" }} has been above {{ .Values.rules.temperatureCelsius }} C for 10 minutes.
+        - alert: GpuMemoryAlmostFull
+          expr: |
+            gpu_memory_used_mebibytes{ {{- $sel -}} }
+              /
+            gpu_memory_total_mebibytes{ {{- $sel -}} }
+              > {{ .Values.rules.memoryRatio }}
+          for: 15m
+          labels:
+            severity: info
+          annotations:
+            summary: GPU {{ "{{ $labels.gpu }}" }} memory is above {{ mulf .Values.rules.memoryRatio 100 }}% of capacity.
+{{- end }}

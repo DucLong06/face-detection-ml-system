@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}
+data:
+  push_gpu_metrics.py: |
+    {{- .Files.Get "files/push_gpu_metrics.py" | nindent 4 }}

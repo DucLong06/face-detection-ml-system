@@ -48,3 +48,8 @@ telemetry:
     version: 4.20.0
   otelCollector:
     version: 0.182.0
+  # Pushes nvidia-smi gauges to the Pushgateway (charts/gpu-metrics). Needs a
+  # node with the NVIDIA container runtime and the RuntimeClass named below.
+  gpuMetrics:
+    enabled: false
+    runtimeClassName: nvidia

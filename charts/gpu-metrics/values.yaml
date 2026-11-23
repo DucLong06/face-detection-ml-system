@@ -1,0 +1,34 @@
+# Small agent that reads nvidia-smi and pushes gauges to a Pushgateway.
+# It asks the NVIDIA container runtime for the "utility" capability only and
+# does not request a GPU resource, so it never blocks a GPU workload.
+
+image:
+  repository: python
+  tag: 3.12-slim
+  pullPolicy: IfNotPresent
+
+# RuntimeClass that injects the NVIDIA driver tools into the container.
+runtimeClassName: nvidia
+
+pushgateway:
+  url: http://pushgateway:9091
+  job: gpu-metrics
+  # Grouping key value; keep it free of host names.
+  instance: local
+  intervalSeconds: 15
+
+# Requests only; limits are intentionally not set.
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+
+# PrometheusRule needs the monitoring.coreos.com CRDs.
+rules:
+  enabled: true
+  labels: {}
+  staleFor: 5m
+  # Seconds without a push before the gauges count as stale.
+  staleAfterSeconds: 120
+  temperatureCelsius: 85
+  memoryRatio: 0.95

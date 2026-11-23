@@ -1,0 +1,9 @@
+apiVersion: v2
+name: gpu-metrics
+description: Pushes nvidia-smi gauges to a Prometheus Pushgateway
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+maintainers:
+  - email: hoangduclongg@gmail.com
+    name: HoangDucLong

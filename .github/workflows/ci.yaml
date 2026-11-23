@@ -99,13 +99,17 @@ jobs:
       - name: Lint charts
         run: |
           helm lint charts/face-detection -f apps/face-detection/values.yaml
+          helm lint charts/gpu-metrics
           helm lint bootstrap
 
       - name: Render charts
         run: |
           helm template face-detection charts/face-detection \
             -f apps/face-detection/values.yaml > /dev/null
+          helm template gpu-metrics charts/gpu-metrics > /dev/null
           helm template root bootstrap > /dev/null
+          helm template root bootstrap --set profiles.telemetry=true \
+            --set telemetry.gpuMetrics.enabled=true > /dev/null
 
   publish:
     name: Build, push and sign image

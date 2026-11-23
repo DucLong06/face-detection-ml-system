@@ -27,6 +27,7 @@ Root chart values worth overriding (through `ROOT_EXTRA_VALUES`):
 | `profiles.<name>` | Switch an app group on or off |
 | `istio.cni.confDir`, `istio.cni.binDir` | CNI locations when the node does not use the chart defaults |
 | `faceDetection.image.repository`, `faceDetection.image.tag` | Image override for the API |
+| `telemetry.gpuMetrics.enabled` | With the `telemetry` profile: also deploy `charts/gpu-metrics` (GPU gauges through the Pushgateway, three alert rules). Needs the NVIDIA container runtime on the node |
 
 Profiles:
 

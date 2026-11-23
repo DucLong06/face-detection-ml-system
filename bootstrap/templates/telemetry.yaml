@@ -43,4 +43,37 @@ spec:
       - CreateNamespace=true
       - ServerSideApply=true
 {{- end }}
+{{- if $t.gpuMetrics.enabled }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gpu-metrics
+  namespace: {{ $root.Values.argocdNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ $root.Values.project }}
+  destination:
+    server: {{ $root.Values.destinationServer }}
+    namespace: {{ $t.namespace }}
+  source:
+    repoURL: {{ $root.Values.repoURL }}
+    targetRevision: {{ $root.Values.targetRevision }}
+    path: charts/gpu-metrics
+    helm:
+      releaseName: gpu-metrics
+      valuesObject:
+        runtimeClassName: {{ $t.gpuMetrics.runtimeClassName }}
+        pushgateway:
+          url: http://pushgateway.{{ $t.namespace }}.svc:9091
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+{{- end }}
 {{- end }}
