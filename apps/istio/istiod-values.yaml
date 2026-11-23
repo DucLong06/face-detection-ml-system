@@ -1,0 +1,26 @@
+# Istio control plane, ambient mode (no sidecars).
+profile: ambient
+
+# Single-node lab sizing. Requests only; limits are intentionally not set.
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+
+autoscaleEnabled: false
+replicaCount: 1
+
+global:
+  # Applies to gateway proxies created from Gateway resources.
+  proxy:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 96Mi
+      limits: null
+  waypoint:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 96Mi
+      limits: null

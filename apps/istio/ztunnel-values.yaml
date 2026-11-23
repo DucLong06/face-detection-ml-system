@@ -1,0 +1,6 @@
+# Ambient data plane (node proxy).
+# Single-node lab sizing. Requests only; limits are intentionally not set.
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi

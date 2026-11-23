@@ -1,0 +1,14 @@
+# Istio CNI node agent, ambient mode.
+profile: ambient
+
+# cniConfDir / cniBinDir depend on where the node keeps its CNI config and
+# plugins. They are host specific, so they are NOT set here: pass them at
+# bootstrap time (see bootstrap/values.yaml -> istio.cni).
+#
+# Do not set global.platform=k3s when the cluster uses a custom data dir:
+# that platform profile overrides both paths with the stock k3s locations.
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 100Mi

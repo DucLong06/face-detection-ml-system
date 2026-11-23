@@ -1,0 +1,24 @@
+# cert-manager (needed later by the model-serving controller webhooks).
+# Requests only; limits are intentionally not set.
+crds:
+  enabled: true
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+
+webhook:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+
+cainjector:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+
+startupapicheck:
+  enabled: false

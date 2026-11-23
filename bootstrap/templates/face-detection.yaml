@@ -1,0 +1,44 @@
+{{- if .Values.profiles.core }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: face-detection
+  namespace: {{ .Values.argocdNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ .Values.project }}
+  destination:
+    server: {{ .Values.destinationServer }}
+    namespace: {{ .Values.faceDetection.namespace }}
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.targetRevision }}
+    path: charts/face-detection
+    helm:
+      releaseName: face-detection
+      valueFiles:
+        - ../../apps/face-detection/values.yaml
+      {{- if or .Values.faceDetection.image.repository .Values.faceDetection.image.tag }}
+      valuesObject:
+        image:
+          {{- with .Values.faceDetection.image.repository }}
+          repository: {{ . | quote }}
+          {{- end }}
+          {{- with .Values.faceDetection.image.tag }}
+          tag: {{ . | quote }}
+          {{- end }}
+      {{- end }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        istio.io/dataplane-mode: ambient
+        gateway-access: public
+{{- end }}

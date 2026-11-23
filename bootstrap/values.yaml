@@ -1,0 +1,33 @@
+# Root app-of-apps values.
+# Each Application in templates/ is wrapped in a profile flag.
+
+repoURL: https://github.com/DucLong06/face-detection-ml-system.git
+targetRevision: main
+
+project: default
+argocdNamespace: argocd
+destinationServer: https://kubernetes.default.svc
+
+# Profile flags: turning a profile off prunes its workloads.
+profiles:
+  core: true
+
+certManager:
+  enabled: true
+  version: v1.21.3
+
+istio:
+  version: 1.30.8
+  # Host specific CNI locations. Leave empty for the chart defaults; set both
+  # at bootstrap time when the node keeps CNI files elsewhere, e.g.
+  #   --set istio.cni.confDir=<dir> --set istio.cni.binDir=<dir>
+  cni:
+    confDir: ""
+    binDir: ""
+
+faceDetection:
+  namespace: face-detection
+  image:
+    # Empty keeps the chart default.
+    repository: ""
+    tag: ""

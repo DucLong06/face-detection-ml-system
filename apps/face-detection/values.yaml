@@ -1,0 +1,11 @@
+# Environment values for charts/face-detection (image repository and tag are
+# set by the delivery pipeline / bootstrap values).
+replicaCount: 1
+
+httpRoute:
+  enabled: true
+  hostnames:
+    - face-detection.local
+  parentRefs:
+    - name: public-gateway
+      namespace: istio-ingress

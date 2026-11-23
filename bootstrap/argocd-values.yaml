@@ -1,0 +1,41 @@
+# Values for the Argo CD chart itself (installed once by hand, see README.md).
+# Lean single-node install: no Dex, no notifications, no ApplicationSet.
+# Requests only; limits are intentionally not set.
+
+dex:
+  enabled: false
+
+notifications:
+  enabled: false
+
+applicationSet:
+  replicas: 0
+
+configs:
+  params:
+    # TLS is terminated in front of the server; no public endpoint.
+    server.insecure: true
+
+controller:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+
+server:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+
+repoServer:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+
+redis:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
