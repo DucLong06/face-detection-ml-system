@@ -1,0 +1,47 @@
+{{- if and .Values.monitoring.enabled .Values.monitoring.rules.enabled }}
+{{- $job := .Release.Name }}
+{{- $ns := .Release.Namespace }}
+{{- $sel := printf "job=%q,namespace=%q" $job $ns }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}
+    {{- with .Values.monitoring.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: {{ .Release.Name }}.rules
+      rules:
+        - alert: FaceDetectionDown
+          expr: absent(up{ {{- $sel -}} } == 1)
+          for: {{ .Values.monitoring.rules.downFor }}
+          labels:
+            severity: critical
+          annotations:
+            summary: No healthy face detection target is being scraped.
+        - alert: FaceDetectionHighErrorRate
+          expr: |
+            sum(rate(http_requests_total{ {{- $sel -}} ,status=~"5.."}[5m]))
+              /
+            sum(rate(http_requests_total{ {{- $sel -}} }[5m]))
+              > {{ .Values.monitoring.rules.errorRatio }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: More than {{ mulf .Values.monitoring.rules.errorRatio 100 }}% of requests are failing with 5xx.
+        - alert: FaceDetectionSlowInference
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le) (rate(face_detection_inference_duration_seconds_bucket{ {{- $sel -}} }[5m])))
+              > {{ .Values.monitoring.rules.inferenceP95Seconds }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: p95 model inference time is above {{ .Values.monitoring.rules.inferenceP95Seconds }}s.
+{{- end }}

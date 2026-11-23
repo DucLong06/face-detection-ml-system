@@ -24,6 +24,28 @@ tracing:
   # Empty disables trace export.
   otlpEndpoint: ""
 
+# Prometheus Operator objects for the /metrics endpoint. Needs the
+# monitoring.coreos.com CRDs, so everything is off by default.
+monitoring:
+  enabled: false
+  # Extra labels for the ServiceMonitor and PrometheusRule.
+  labels: {}
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+    scrapeTimeout: 10s
+  rules:
+    enabled: true
+    downFor: 5m
+    # Fraction of requests answered with 5xx.
+    errorRatio: 0.05
+    inferenceP95Seconds: 0.5
+  dashboard:
+    enabled: true
+    # Label the Grafana dashboard sidecar watches for.
+    labels:
+      grafana_dashboard: "1"
+
 # Probe budgets are generous: model load on a cold node can be slow.
 probes:
   startup:

@@ -21,15 +21,27 @@ spec:
       releaseName: face-detection
       valueFiles:
         - ../../apps/face-detection/values.yaml
-      {{- if or .Values.faceDetection.image.repository .Values.faceDetection.image.tag }}
+      {{- $image := .Values.faceDetection.image }}
+      {{- if or $image.repository $image.tag .Values.profiles.telemetry }}
       valuesObject:
+        {{- if or $image.repository $image.tag }}
         image:
-          {{- with .Values.faceDetection.image.repository }}
+          {{- with $image.repository }}
           repository: {{ . | quote }}
           {{- end }}
-          {{- with .Values.faceDetection.image.tag }}
+          {{- with $image.tag }}
           tag: {{ . | quote }}
           {{- end }}
+        {{- end }}
+        {{- if .Values.profiles.telemetry }}
+        # The telemetry profile brings the Prometheus Operator CRDs and the
+        # collector, so scraping, alert rules, dashboard and trace export
+        # are switched on together with it.
+        monitoring:
+          enabled: true
+        tracing:
+          otlpEndpoint: http://otel-collector.{{ .Values.telemetry.namespace }}.svc:4317
+        {{- end }}
       {{- end }}
   syncPolicy:
     automated:

@@ -1,0 +1,13 @@
+{{- if and .Values.monitoring.enabled .Values.monitoring.dashboard.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-dashboard
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}
+    {{- toYaml .Values.monitoring.dashboard.labels | nindent 4 }}
+data:
+  face-detection.json: |-
+    {{- .Files.Get "dashboards/face-detection.json" | nindent 4 }}
+{{- end }}
