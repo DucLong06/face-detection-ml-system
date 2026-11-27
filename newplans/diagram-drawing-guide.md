@@ -299,3 +299,24 @@ Master = 7 swimlane xếp dọc, các mũi tên cross-zone đi trong gutter dọ
 
 ## Drill-down đã vẽ sẵn (editable)
 Thư mục `diagrams/icons/drilldown/` — 7 file `.drawio` + `.png` (1 zone/ file): `zone-1-data` `zone-2-training` `zone-3-serving` `zone-4-drift-loop` `zone-5-rag` `zone-6-platform` `zone-7-observability`. Mở trong draw.io để chỉnh. Generator: `drilldowns.py`. Các quyết định trên đã bake sẵn (lakeFS REST catalog, GPU pool MIG, human approval).
+
+---
+
+## Editorial style (27/11) — áp cho mọi hình v3 mới
+
+Bộ chuẩn: `diagrams/v3/v3-01-overview-editorial.{html,png}` và `diagrams/v3/v3-05-delivery-flow.{html,png}`. Phần §0–§9 phía trên là quy tắc của bộ legacy (card trắng, numbered steps); với hình mới, 6 quy tắc dưới đây thắng.
+
+1. **Card trong suốt**: chỉ icon + tên đậm + caption mono. Không có rect nền trắng sau icon, không đổ bóng. Nền màu chỉ dùng cho zone / lane.
+2. **Mũi tên ghi hành động** (`OPEN PR`, `WRITE IF PASS`, `TRIGGER RETRAIN`…), không badge đánh số.
+3. **Không có RAG** trong bất kỳ hình v3 nào.
+4. **Persona thật**: Engineer (push code) và Data scientist (đầu luồng train), cùng các persona khác khi liên quan; mỗi persona có **role chip Keycloak**, hình liên quan tới người / quyền có đường SSO Keycloak và bảng KEYCLOAK ROLES.
+5. **Không mũi tên cắt đè chữ**: nhãn có nền giấy che đường kẻ; tên / caption các node không chồng nhau.
+6. **Icon stroke đồng bộ** bộ chuẩn (icon `server` nét mảnh cho node máy chủ, `bucket` cho tầng storage, `user` cho người); logo thật cho tool.
+
+Generator Python (local, `docs/` không commit):
+
+- `docs/reviews/readme-diagrams/overview.py` → v3-01 overview
+- `docs/reviews/readme-diagrams/flow.py` → v3-05 delivery flow
+- `docs/reviews/readme-diagrams/v3_02_medallion.py` → v3-02 data medallion
+- `docs/reviews/readme-diagrams/v3_03_drift.py` → v3-03 drift / retrain / canary
+- `docs/reviews/readme-diagrams/v3_04_roadmap.py` → v3-04 roadmap

@@ -1,7 +1,7 @@
 <!-- Architecture review doc — Face Detection MLOps L1→L2→L3+RAG, best-of-breed single cluster. Read top-to-bottom. -->
 # Face-Detect MLOps — Architecture Review (Best-of-Breed, L1 → L2 → L3 + RAG)
 
-> **Mục đích:** để bạn **đọc & review kiến trúc + chức năng từng tool** trước khi build. Plan chi tiết: [``](plan.md).
+> **Mục đích:** để bạn **đọc & review kiến trúc + chức năng từng tool** trước khi build. Plan chi tiết: [`plan.md`](plan.md).
 >
 > **Giả định:** **1 cluster K8s phần cứng thoải mái** (có GPU), chỉ cần **chia namespace chuẩn**. Stack chọn theo **best-of-breed 2026**, không thỏa hiệp tài nguyên.
 > **Trạng thái:** L1 = đã chạy. L2/L3/RAG = thiết kế, chưa deploy. Output đợt này = **plan + sơ đồ để review**.
@@ -9,15 +9,28 @@
 
 ---
 
-## 1. Tổng quan hệ thống (Overview)
+## 0. Sơ đồ hiện hành — bộ v3 editorial (27/11)
 
-![Overview](diagrams/icons/01-overview.png)
+5 hình dưới đây là **thiết kế hiện hành**. Ảnh **PNG là deliverable chính**; các hình cũ hơn nằm ở mục [Bộ cũ (legacy, 18/11)](#bộ-cũ-legacy-1811), không còn dùng.
 
-> Layout cột dọc (column-based) + numbered steps (1)→(10) + named artifacts — bố cục theo bản Gemini reference, card style lấy cảm hứng từ [fullstackdatascience.com/hall-of-fame](https://fullstackdatascience.com/hall-of-fame).
-> 🔍 **Xem nét (zoom):** [`diagrams/icons/01-overview.svg`](diagrams/icons/01-overview.svg) — vector, phóng to không vỡ.
-> ✏️ **Sửa tiếp:** [`diagrams/icons/01-overview.drawio`](diagrams/icons/01-overview.drawio) — mở [draw.io](https://app.diagrams.net) (logo nhúng base64, routing giữ nguyên như PNG nhờ waypoints; **mũi tên flow chính (1)→(10) có hiệu ứng chạy** `flowAnimation` khi mở trong draw.io).
->
-> *Bố cục: band **Central & Support Plane** trên cùng, 4 **cột pipeline dọc** (Processing / ETL & Storage / Training / Drift Loop) đứng cạnh nhau — dữ liệu chảy trái→phải, sources (WIDER FACE / Camera / App DB) tách riêng mép trái — box **Serving Pipeline** nằm dưới 2 cột phải, band RAG + Observability dưới cùng. Mỗi tool là **card trắng đổ bóng 150×112** (icon lớn + tên đậm + caption vai trò), 3 tầng medallion **MinIO Bronze / Silver / Iceberg Gold** được highlight nền màu, bước flow đánh số bằng **badge tròn màu** (1b)→(10), mỗi zone có **dải header màu đậm**. Vòng drift→retrain (đỏ) giờ là cạnh ngắn Drift→Training kề nhau; long-haul chạy trên 2 rail phải (deploy / telemetry) và các gutter ngang giữa zone → không đường nào cắt qua thân card. Legend góc dưới trái. Re-render: `python3 diagrams/icons/overview_builder.py` (xem `diagrams/icons/REGENERATE.md`).*
+**Style chung của cả 5 hình** (theo feedback của Long, chi tiết ở [`diagram-drawing-guide.md`](diagram-drawing-guide.md) mục *Editorial style*):
+
+- **Card trong suốt, chỉ có icon**: mỗi tool = logo thật (hoặc icon nét mảnh cho storage / server / người) + **tên đậm** + **caption mono** ngắn. Không có ô nền trắng, không đổ bóng sau icon. Chỉ **lane / zone** có nền màu rất nhạt để gom nhóm.
+- **Mũi tên ghi hành động**: nhãn chữ in hoa ngay trên đường (`OPEN PR`, `SCAN IMAGE`, `TRIGGER RETRAIN`, `WRITE IF PASS`…), **không có badge số tròn**. Màu theo ngữ nghĩa: xám = hành động / điều khiển, xanh dương = dữ liệu / traffic, cam đậm = vòng drift, đứt nét = pull / schedule / hỗ trợ.
+- **Người dùng thật + phân quyền Keycloak**: mỗi persona (Engineer push code, Data scientist ở đầu luồng train, Data engineer, Data analyst, ML engineer, API client, Admin) có **role chip** đúng tên role Keycloak; một **đường SSO chấm cam** chạy ngang và một **bảng KEYCLOAK ROLES** dưới hình ghi rõ mỗi role mở được gì.
+- **Không có RAG** trong bất kỳ hình v3 nào (RAG chưa làm).
+- Không mũi tên cắt qua chữ: mọi nhãn có nền giấy che đường kẻ; tên và caption không chồng nhau.
+- Font Geist / Geist Mono / Instrument Serif, nền giấy `#f5f5f5`, legend strip ở cuối hình.
+
+> **Lưu ý phạm vi:** bộ hình v3 vẽ theo **plan v3 (single-node k3s, stack tinh gọn)**: SeaweedFS + lakeFS + Lakekeeper + DuckDB cho data, MLflow 3 + Argo Workflows cho train, KServe + HTTPRoute weight cho canary, Evidently + Prometheus cho drift. Các bảng tool ở mục 0.1 và 2–6 bên dưới mô tả **kiến trúc tham chiếu best-of-breed** (Kafka, Trino, Kubeflow, Flagger, Alibi Detect…), giữ nguyên làm tài liệu kiến trúc.
+
+### 0.1 Tổng quan hệ thống — ai làm gì, role nào mở cửa nào
+
+![System overview: people, roles and the closed loop](diagrams/v3/v3-01-overview-editorial.png)
+
+Bố cục: 5 lane dọc trong khung **single-node k3s cluster (Istio ambient mTLS)** — **Delivery CI/CD** · **Data lakehouse (T1)** · **Train (T2, GPU)** · **Serving (T3, CPU)** · **Observe + drift loop (T4)** (lane nhấn màu cam). Hàng persona ở trên cùng, mỗi người có role chip và mũi tên hành động đi thẳng vào điểm vào của mình (`OPEN PR`, `SCHEDULE INGEST`, `LAUNCH TRAINING`, `POST IMAGE`, `VIEW DASHBOARDS`, `APPROVE PROMOTE`). Thanh **Argo Workflows** ngang dưới các lane cho thấy nó điều phối mọi job: CronWorkflow data, train / retrain, các bước canary và bước suspend chờ người duyệt. Đáy hình: Argo CD + Kyverno + sealed-secrets, OTel → Loki / Jaeger, Tailscale + VPS backup cho admin, rồi bảng **KEYCLOAK ROLES** (6 role).
+
+> Bản HTML có animation packet (source render) — mở trực tiếp nếu cần: [`v3-01-overview-editorial.html`](diagrams/v3/v3-01-overview-editorial.html).
 
 | Level | Trả lời câu hỏi | Best-of-breed |
 |---|---|---|
@@ -28,42 +41,54 @@
 
 **Điểm nhấn:** vòng lặp **Drift → Retrain → Canary** (T4) — thứ tách MLOps thật khỏi "deploy model lên k8s".
 
----
+### 0.2 Data medallion (T1) — Bronze → Silver → Gold, versioned và có gate
 
-## 1b. Sơ đồ App chi tiết (app-centric — bản nâng cấp của `images/architecture.png`)
+![Data medallion: Bronze to Gold, versioned and gated](diagrams/v3/v3-02-data-medallion.png)
 
-![App Architecture](diagrams/icons/00-app-architecture.png)
+Một hàng ngang trái → phải: **Data engineer** (`DOWNLOAD + ACCEPT LICENCE`) → WIDER FACE → **lakeFS** (`COMMIT INGEST`, branch mỗi lần ingest) → **Bronze** → **DuckDB job · GX #1** → **Silver** → **DuckDB job · GX #2** → **Gold**. Gate chất lượng nằm ngay trên transform: mũi tên ghi `WRITE IF PASS`. Ba tầng Bronze / Silver / Gold vẽ bằng icon bucket nét mảnh tô màu đồng / bạc / vàng. **Argo CronWorkflow** ở trên, mũi tên đứt `SCHEDULE` xuống hai job. Kệ **Data platform · always on** ở dưới: SeaweedFS (`STORE OBJECTS`), Lakekeeper (`REGISTER TABLES` từ cả 3 tầng), CloudNativePG (`STORE METADATA`). Gold toả ra 1 bus sang 3 consumer: **T2 training** (`PIN SNAPSHOT`, do Data scientist `LAUNCH TRAINING`), **Evidently** (`DRIFT REF`), **DuckDB** time-travel SQL (Data analyst `RUN SQL`). Bảng role: data-engineer · data-scientist · data-analyst · ml-engineer.
 
-> Bám sát hình cũ của bạn nhưng stack mới: `Developer → GitHub → GitHub Actions (build+test) → **face-detect image** → registry → ArgoCD → **GKE/model-serving** (Istio → KServe → Triton → YOLOv11)`; `End User → request → app`; observability từ app: metrics→Prometheus/Grafana · traces→OTel/Jaeger · logs→Filebeat→Logstash→Elasticsearch→Kibana. IaC: Terraform+Ansible provision GKE+GPU.
-> ✏️ **Sửa tiếp:** [`diagrams/icons/00-app-architecture.drawio`](diagrams/icons/00-app-architecture.drawio)
+### 0.3 Drift → retrain → canary (T4) — vòng kín, người duyệt promote
 
----
+![Closed loop: drift fires a retrain, a human gates the promote](diagrams/v3/v3-03-drift-retrain-canary.png)
 
-## 📂 File sơ đồ draw.io — chỉnh tiếp & update tại đây
+Ba lane: **Serving · KServe CPU** (trái), **Drift detection · hourly CronJob** (trên, nhấn cam), **Retrain workflow · Argo Workflows** (dưới). API client (`user`) `POST IMAGE` → Gateway + HTTPRoute → stable IS `95%` / candidate IS `5%`; Drift injector đứt nét `INJECT DRIFT`. Stable IS `LOG FEATURE ROW` → S3 feature log → `HOURLY BATCH` → **Evidently** (so với Gold snapshot, `REFERENCE WINDOW`) → `DRIFT SCORE` Pushgateway → `SCRAPE` Prometheus → `FIRE AFTER 10M` Alertmanager → `WEBHOOK` Argo Events → `TRIGGER RETRAIN`. Retrain chạy thành 2 hàng, mỗi bước là 1 icon và mũi tên ghi hành động thay vì số thứ tự: gpu-guard → snapshot (lakeFS + Iceberg) → train → eval gate (`IF BETTER`) → export ONNX + cosign → `REGISTER @CHALLENGER` MLflow → deploy candidate (`ROLL OUT 5%`) → analyze (`MEASURE CANARY`) → **Human gate** là persona có chip `ml-engineer` (`SUSPEND FOR REVIEW`, `APPROVE`) → promote / roll back (`SET WEIGHT 100`).
 
-> Mở bằng [draw.io](https://app.diagrams.net) (web/desktop) hoặc VS Code extension **"Draw.io Integration"**. Logo nhúng base64 (không cần file ngoài). Sửa xong: **File → Export as → PNG/SVG** rồi commit lại.
+### 0.4 Delivery flow — từ push code tới workload đã ký
 
-Thư mục gốc: `diagrams/icons/`
+![Push to production: a packet travels the pipeline](diagrams/v3/v3-05-delivery-flow.png)
 
-| Sơ đồ | File `.drawio` (đường dẫn) |
-|---|---|
-| **App Architecture** (app-centric, giống hình cũ) | `00-app-architecture.drawio` |
-| **Overview** (tổng quan, layout cột) | `01-overview.drawio` |
-| Drill-down T1 — Data Pipeline | `drilldown/zone-1-data.drawio` |
-| Drill-down T2 — Training | `drilldown/zone-2-training.drawio` |
-| Drill-down T3 — Serving | `drilldown/zone-3-serving.drawio` |
-| Drill-down T4 — Drift loop ★ | `drilldown/zone-4-drift-loop.drawio` |
-| Drill-down T5 — RAG | `drilldown/zone-5-rag.drawio` |
-| Drill-down T0 — Platform | `drilldown/zone-6-platform.drawio` |
-| Drill-down T6 — Observability | `drilldown/zone-7-observability.drawio` |
+Một trục dọc: Engineers → `OPEN PR` GitHub → `RUN CI` GitHub Actions → `SCAN IMAGE` Grype → `PUSH IF CLEAN` GHCR → `SIGN DIGEST` cosign → `PULL MANIFESTS` Argo CD → `APPLY MANIFESTS` Kyverno CEL → `ADMIT SIGNED ONLY` K3s workloads. Nhánh đứt nét bên phải: GHCR `PULL IMAGES` / `VERIFY SIGNATURE` vào cluster. Khung đứt nét = single-node k3s cluster.
 
-Vẽ lại hàng loạt (đổi tool/toạ độ): sửa `overview_builder.py` / `drilldown/drilldowns.py` rồi chạy (cần `cairosvg` + icons trong `/tmp/icons/png` — chạy `prep_icons.py`, `drilldown/prep_icons2.py`, `rebuild_icons.py` trước nếu `/tmp` đã bị xoá). Engine routing dùng chung: `diagram_render_lib.py` + `corridor_router.py`. Spec từng zone: [`diagram-drawing-guide.md`](diagram-drawing-guide.md).
+> Bản HTML có animation packet (source render) — mở trực tiếp nếu cần: [`v3-05-delivery-flow.html`](diagrams/v3/v3-05-delivery-flow.html).
+
+### 0.5 Roadmap — 9 phase tới vòng drift khép kín
+
+![Roadmap: nine phases to a closed drift loop](diagrams/v3/v3-04-roadmap-phases.png)
+
+Hàng phase trái → phải, mỗi phase = icon + `ID · số ngày` + 2–4 dòng caption; mũi tên ghi **thứ phase đó bàn giao** (`A1 SIGNED OFF`, `CLUSTER UP`, `TELEMETRY ON`, `CLUSTER HARDENED`, `GOLD READY`, `MODEL SIGNED`, `CANARY LIVE`, `LOOP CLOSED`): P0 → T0a → T6a → T0b → T1 → T2 → T3 → **T4 (milestone, tên màu cam)** → T6b. T1 / T2 / T3 / T6b có mũi tên đứt `OPT IN` xuống lane **-EXT** (DATA-STREAM · DATA-GOV · DATA-EXT · TRAIN-EXT · SERVE-EXT · OBS-EXT · SEC-EXT · remote GPU lane). Dưới cùng là **thước ngày** tỉ lệ theo số ngày: core 19.5 ngày làm việc, khoảng 5 tuần. **Không có T5 (RAG) và RAG-EXT** trong hình.
+
+### 0.6 Render lại
+
+Generator Python tự chứa (đọc `assets/template.html` + `references/primitive-icons.md` của skill diagram-design, icon PNG ở `docs/reviews/readme-diagrams/icons/`, ghi HTML rồi chụp PNG bằng Chrome headless ở scale 2):
+
+| Hình | Generator | Output |
+|---|---|---|
+| v3-01 overview | `docs/reviews/readme-diagrams/overview.py` | HTML (+ PNG chụp riêng) |
+| v3-02 medallion | `docs/reviews/readme-diagrams/v3_02_medallion.py` | `v3-02-data-medallion.{png,svg}` |
+| v3-03 drift loop | `docs/reviews/readme-diagrams/v3_03_drift.py` | `v3-03-drift-retrain-canary.{png,svg}` |
+| v3-04 roadmap | `docs/reviews/readme-diagrams/v3_04_roadmap.py` | `v3-04-roadmap-phases.{png,svg}` |
+| v3-05 delivery flow | `docs/reviews/readme-diagrams/flow.py` | HTML (+ PNG chụp riêng) |
+
+```bash
+D=docs/reviews/readme-diagrams
+python3 $D/v3_02_medallion.py <diagram-design-skill-dir> $D/icons $D/out newplans/diagrams/v3
+```
+
+`docs/` không được commit (pre-commit hook giữ nó ở local), nên các generator chỉ có trên máy này.
 
 ---
 
 ## 2. Chia namespace chuẩn + Governance
-
-![Namespace topology](diagrams/icons/08-namespace-topology.png)
 
 **~20 namespace, mỗi cái = 1 domain** (platform·data·ml·rag·observability). **Governance baseline ép bằng Kyverno cho MỌI namespace:** ResourceQuota+LimitRange · NetworkPolicy default-deny · Istio mTLS STRICT · AuthorizationPolicy allow-list · scoped RBAC+ServiceAccount · PodDisruptionBudget · labels `team/tier/cost/data-class` · PriorityClass.
 
@@ -82,7 +107,7 @@ Vẽ lại hàng loạt (đổi tool/toạ độ): sửa `overview_builder.py` /
 
 ## 3b. Compute: CPU vs GPU — 2 profile (máy bạn hiện chưa có GPU)
 
-> **Kết luận quan trọng:** kiến trúc / tool list / namespace / sơ đồ **KHÔNG đổi** giữa CPU và GPU. Chỉ **4 component** đổi *backend*, switch bằng **Helm values** (1 bộ manifest, 2 values). → bắt đầu **CPU-only ngay** trên máy bạn, bật GPU sau khi có node GPU mà không phải vẽ/dựng lại.
+> **Kết luận quan trọng:** kiến trúc / tool list / namespace **KHÔNG đổi** giữa CPU và GPU. Chỉ **4 component** đổi *backend*, switch bằng **Helm values** (1 bộ manifest, 2 values). → bắt đầu **CPU-only ngay** trên máy bạn, bật GPU sau khi có node GPU mà không phải dựng lại.
 
 ### Chỉ 4 chỗ phụ thuộc GPU
 
@@ -100,17 +125,16 @@ Kafka · Schema Registry · Debezium · Kafka Connect · Spark · Flink · MinIO
 - **`values-cpu.yaml` (máy bạn — bắt đầu ngay):** Triton ONNX-CPU (hoặc FastAPI L1) · export ONNX/OpenVINO · train CPU ít epoch · RAG = Ollama. → **học & chạy được TOÀN BỘ vòng lặp MLOps**, chỉ chậm ở infer/train/LLM.
 - **`values-gpu.yaml` (khi có GPU / GKE GPU pool):** bật Triton TensorRT · vLLM · Ray GPU · MIG/Kueue. Chỉ đổi values, **không đổi chart/kiến trúc**.
 
-> Trên sơ đồ: các node GPU đã ghi rõ cả 2 lựa chọn (vd "Triton — GPU:TensorRT / CPU:ONNX", "vLLM (GPU) / Ollama (CPU)", "GPU pool (optional) / CPU fallback").
+> Trong hình v3: GPU chỉ xuất hiện ở lane **Train (T2 · GPU)** của overview và bước `gpu-guard` của retrain workflow; serving vẽ là **CPU**.
 
 ---
 
-## 4. Chi tiết từng phần (drill-down — mỗi zone 1 file draw.io chỉnh tiếp được)
+## 4. Chi tiết từng phần (bảng tool theo zone)
 
-> Mỗi ảnh dưới là **drill-down chi tiết** (namespace containers + numbered steps + named artifacts), render cùng engine corridor + **card style** đồng bộ hình overview (card trắng đổ bóng, badge số tròn, header zone dải màu). Link ✏️ là file `.drawio` editable (waypoints + animation flow chính); mỗi zone cũng có `.svg` cùng tên để zoom nét. Re-render cả 7: `python3 diagrams/icons/drilldown/drilldowns.py`.
+> Bảng tool của **kiến trúc tham chiếu best-of-breed**. Hình vẽ hiện hành cho T1 / T4 / delivery là bộ v3 ở mục 0; các hình drill-down cũ theo zone nằm ở [Bộ cũ (legacy, 18/11)](#bộ-cũ-legacy-1811).
 
 ### T1 — Data Pipeline (L2)
-![Data Pipeline](diagrams/icons/drilldown/zone-1-data.png)
-✏️ [`drilldown/zone-1-data.drawio`](diagrams/icons/drilldown/zone-1-data.drawio)
+Hình hiện hành: [0.2 Data medallion](#02-data-medallion-t1--bronze--silver--gold-versioned-và-có-gate).
 
 | Tool | Chức năng |
 |---|---|
@@ -126,8 +150,6 @@ Kafka · Schema Registry · Debezium · Kafka Connect · Spark · Flink · MinIO
 | **OpenMetadata** | catalog + column-lineage + **RBAC theo SSO** |
 
 ### T2 — ML Platform (L3)
-![ML Platform](diagrams/icons/drilldown/zone-2-training.png)
-✏️ [`drilldown/zone-2-training.drawio`](diagrams/icons/drilldown/zone-2-training.drawio)
 
 | Tool | Chức năng |
 |---|---|
@@ -138,8 +160,6 @@ Kafka · Schema Registry · Debezium · Kafka Connect · Spark · Flink · MinIO
 | **ONNX / TensorRT** | export tối ưu (INT8 GPU) |
 
 ### T3 — Serving (L3)
-![Serving](diagrams/icons/drilldown/zone-3-serving.png)
-✏️ [`drilldown/zone-3-serving.drawio`](diagrams/icons/drilldown/zone-3-serving.drawio)
 
 | Tool | Chức năng |
 |---|---|
@@ -151,8 +171,7 @@ Kafka · Schema Registry · Debezium · Kafka Connect · Spark · Flink · MinIO
 | **Iter8** | A/B + SLO experiment |
 
 ### T4 — Drift → Retrain → Canary Loop ★ (centerpiece)
-![Drift Loop](diagrams/icons/drilldown/zone-4-drift-loop.png)
-✏️ [`drilldown/zone-4-drift-loop.drawio`](diagrams/icons/drilldown/zone-4-drift-loop.drawio) · *có human-approval gate + lakeFS/Iceberg snapshot reproducible*
+Hình hiện hành: [0.3 Drift → retrain → canary](#03-drift--retrain--canary-t4--vòng-kín-người-duyệt-promote) · *có human-approval gate + lakeFS/Iceberg snapshot reproducible*
 
 | Tool | Chức năng |
 |---|---|
@@ -166,8 +185,7 @@ Kafka · Schema Registry · Debezium · Kafka Connect · Spark · Flink · MinIO
 **Vòng lặp:** predictions → Evidently/Alibi → Prometheus alert → Argo Events → Kubeflow retrain (Ray, data pin bằng lakeFS+Iceberg) → MLflow Staging → Flagger canary → promote/rollback → restart.
 
 ### T5 — RAG / LLM (L3 · 4B)
-![RAG](diagrams/icons/drilldown/zone-5-rag.png)
-✏️ [`drilldown/zone-5-rag.drawio`](diagrams/icons/drilldown/zone-5-rag.drawio)
+Chưa làm; không có trong bộ hình v3. Bảng giữ lại làm tài liệu kiến trúc.
 
 | Tool | Chức năng |
 |---|---|
@@ -178,13 +196,8 @@ Kafka · Schema Registry · Debezium · Kafka Connect · Spark · Flink · MinIO
 | **NeMo Guardrails** | jailbreak/hallucination/PII guard |
 | **Langfuse** | LLM observability (trace/cost/eval) |
 
-### T0 — Platform (GitOps · SSO · Mesh · Policy)
-![Platform](diagrams/icons/drilldown/zone-6-platform.png)
-✏️ [`drilldown/zone-6-platform.drawio`](diagrams/icons/drilldown/zone-6-platform.drawio)
-
-### T6 — Observability (metrics · logs · traces)
-![Observability](diagrams/icons/drilldown/zone-7-observability.png)
-✏️ [`drilldown/zone-7-observability.drawio`](diagrams/icons/drilldown/zone-7-observability.drawio)
+### T0 — Platform (GitOps · SSO · Mesh · Policy) và T6 — Observability (metrics · logs · traces)
+Trong hình v3: đáy overview (Argo CD, Kyverno CEL, sealed-secrets, OTel Collector, Loki, Jaeger v2) và toàn bộ hình delivery flow.
 
 | Tool | Chức năng |
 |---|---|
@@ -197,28 +210,25 @@ Kafka · Schema Registry · Debezium · Kafka Connect · Spark · Flink · MinIO
 
 ---
 
-## 4b. Sơ đồ vận hành (ops — quyết định 260612)
+## 4b. Ghi chú vận hành (ops — quyết định 260612)
 
-> 3 sơ đồ mới phản ánh review 260612 (CI/CD + security red-team + RAM reality-check — [report](../plans/reports/brainstorm-review-260612-1453-cicd-security-redteam-plan-review-report.md)). **8 sơ đồ kiến trúc trên KHÔNG đổi** — các quyết định này là vận hành/triển khai, không đổi tool/namespace/data-flow.
-> Source `.mmd` (Mermaid, editable) cạnh PNG/SVG. Re-render: `npx -y -p @mermaid-js/mermaid-cli mmdc -i <file>.mmd -o <file>.png -p puppeteer-config.json -b white -s 2.5` (puppeteer-config.json = `{"args":["--no-sandbox"]}`).
+> Quyết định từ review 260612 (CI/CD + security red-team + RAM reality-check — [report](../plans/reports/brainstorm-review-260612-1453-cicd-security-redteam-plan-review-report.md)). Đây là quyết định vận hành / triển khai, không đổi tool / namespace / data-flow. Hình ops gốc (Mermaid) nằm ở bộ legacy.
 
 ### Ops-1 — Resource Budget & On/Off + Node Topology
-![Resource on/off](diagrams/ops/op1-resource-node-onoff.png)
 
 > **Quy tắc vàng:** ALWAYS-ON (~12-20GB, node nhỏ ổn định) + tối đa **1 nhóm ON-DEMAND** tại một thời điểm (TRAIN ~16-30GB trên node-dev 40GB burst · DATA-HEAVY ~25-40GB · RAG ~10-18GB). Không bao giờ 3 nhóm cùng lúc — full 50-tool ~200GB+ > hardware ~80-120GB.
 
 ### Ops-2 — Security Exposure Boundary (public vs private)
-![Security boundary](diagrams/ops/op2-security-exposure-boundary.png)
 
 > **CHỈ** serving + Keycloak ra public ingress (kèm gate F2/F3). Mọi admin UI (ArgoCD/Kubeflow/Grafana/Kibana/MLflow/OpenMetadata) → VPN/Tailscale. Baseline Kyverno: default-deny + mTLS STRICT + etcd encryption + model phải sign.
 
 ### Ops-3 — CI/CD GitOps round-trip (monorepo · GitHub-hosted runner · ArgoCD pull)
-![CI/CD roundtrip](diagrams/ops/op3-cicd-gitops-roundtrip.png)
+Hình hiện hành: [0.4 Delivery flow](#04-delivery-flow--từ-push-code-tới-workload-đã-ký).
 
 > Repo public → runner cloud free → Trivy + cosign → GHCR → bot bump tag (path-filter + `[skip ci]` chống loop) → ArgoCD **pull** (outbound-only) → Kyverno verify signature → deploy. **Không 1 cổng inbound nào cho CI/CD.**
 
 ### Ops-4 — Day-by-Day Roadmap (critical path vs độc lập + nhóm RAM)
-![Day roadmap](diagrams/ops/op4-day-dependency-roadmap.png)
+Hình hiện hành: [0.5 Roadmap](#05-roadmap--9-phase-tới-vòng-drift-khép-kín).
 
 > 🟢 độc lập (D1/D2/D3/RAG) · 🔴 critical path · 🟡 gần độc lập · 🟣 milestone (D4 L1-GitOps, D13-14 drift loop). Lịch chi tiết + test case từng ngày: [`plans/260611-.../day-by-day-setup-schedule.md`](../plans/260611-0000-monorepo-gitops-implementation/day-by-day-setup-schedule.md).
 
@@ -226,7 +236,7 @@ Kafka · Schema Registry · Debezium · Kafka Connect · Spark · Flink · MinIO
 
 ## 5. SSO + RBAC theo role (xuyên suốt)
 
-1 IdP **Keycloak** → mọi tool nhận role qua OIDC:
+1 IdP **Keycloak** → mọi tool nhận role qua OIDC. Trong bộ hình v3, mỗi role là **role chip** dưới persona tương ứng và có bảng **KEYCLOAK ROLES** ở cuối hình:
 
 | Role | Quyền (Kubeflow Profile + OpenMetadata policy + Grafana/MLflow/Airflow/Kibana) |
 |---|---|
@@ -261,4 +271,18 @@ Kafka · Schema Registry · Debezium · Kafka Connect · Spark · Flink · MinIO
 - **▶ Step-by-step để tự build (Helm + GitHub Actions, CPU-first):** [`implementation-steps.md`](implementation-steps.md)
 - Master plan + 7 phase: [`plan.md`](plan.md)
 - Research validation 2026: [`researcher-260604-2213-mlops-l2-l3-stack-validation-report.md`](researcher-260604-2213-mlops-l2-l3-stack-validation-report.md)
-- Sơ đồ icon (8): [`plans/260604-2213-.../diagrams/icons/`](diagrams/icons/)
+- Quy tắc vẽ (gồm mục *Editorial style*): [`diagram-drawing-guide.md`](diagram-drawing-guide.md)
+- Sơ đồ hiện hành: [`diagrams/v3/`](diagrams/v3/) (5 hình ở mục 0)
+
+---
+
+## Bộ cũ (legacy, 18/11)
+
+Các file dưới đây **không còn là thiết kế hiện hành** (card trắng đổ bóng, badge số tròn, có RAG). Giữ lại để tham khảo, **không nhúng vào tài liệu chính** nữa:
+
+- `diagrams/01-overview-target-architecture.{png,svg}`, `02-data-flow-medallion.{png,svg}`, `03-serving-drift-retrain-loop.{png,svg}`, `04-rag-llm-pipeline.{png,svg}`
+- `diagrams/05-overview-excalidraw.excalidraw`
+- `diagrams/icons/` — `00-app-architecture.{drawio,png}`, `01-overview.{drawio,png,svg}`, `02-data-pipeline.png` … `08-namespace-topology.png`, builder Python (`overview_builder.py`, `overview_v3_builder.py`, `app_architecture.py`, `diag2_*.py`, `diagram_render_lib.py`, `corridor_router.py`, …) và `REGENERATE.md`
+- `diagrams/icons/drilldown/` — `zone-1-data` … `zone-7-observability` (`.drawio` / `.png` / `.svg`) + `drilldowns.py`
+- `diagrams/ops/` — `op1-resource-node-onoff`, `op2-security-exposure-boundary`, `op3-cicd-gitops-roundtrip`, `op4-day-dependency-roadmap` (`.mmd` / `.png` / `.svg`)
+- `diagrams/v3/` bản trước editorial — `v3-01-overview.{drawio,png,svg}`, `v3-01-overview-local-architecture.{mmd,png}`, `A1-architecture.{mmd,png}`, `A1-decision-table.{html,png}`, và source cũ `v3-02-data-medallion.{mmd,drawio}`, `v3-03-drift-retrain-canary.{mmd,drawio}`, `v3-04-roadmap-phases.mmd` (PNG/SVG cùng tên đã được vẽ lại theo editorial style)
