@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Six gates between a commit and the cluster · Face Detection ML System</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;   /* white-smoke */
+      --color-ink:     #2d3142;   /* jet-black */
+      --color-muted:   #4f5d75;   /* blue-slate */
+      --color-accent:  #bf4520;   /* burnt-tangerine */
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', 'Noto Serif KR', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+
+    .frame { max-width: 1200px; width: 100%; }
+    /* The SVG holds its readable width (min-width == the viewBox width, so the
+       type ramp is never silently scaled down). This wrapper lets a narrow
+       screen scroll the diagram instead of the whole page. */
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+
+    svg { width: 100%; min-width: 960px; display: block; }
+    /* Paper has no scrollbar, so the local scroller would clip instead of
+       scroll. Let the diagram scale down to the sheet: smaller but whole
+       beats sharp but cut off. Must come after the svg rule above - a media
+       query adds no specificity, so a later plain rule would win. */
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Steps · Face Detection ML System</p>
+    <h1>Six gates between a commit and the cluster</h1>
+
+    <!-- Replace delivery-pipeline with a unique slug for this diagram before export. -->
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 328" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="delivery-pipeline-title delivery-pipeline-desc">
+        <title id="delivery-pipeline-title">Six gates between a commit and the cluster</title>
+        <desc id="delivery-pipeline-desc">Six ordered delivery stages: test, scan, lint, publish, sign, and the focal stage where Argo CD syncs the cluster from git.</desc>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+                <g aria-hidden="true">
+          <rect x="48" y="128" width="144" height="48" fill="rgba(45,49,66,0.05)" data-role="rail" data-step="test" data-index="1"/>
+          <rect x="192" y="128" width="144" height="48" fill="rgba(45,49,66,0.09)" data-role="rail" data-step="scan" data-index="2"/>
+          <rect x="336" y="128" width="144" height="48" fill="rgba(45,49,66,0.05)" data-role="rail" data-step="lint" data-index="3"/>
+          <rect x="480" y="128" width="144" height="48" fill="rgba(45,49,66,0.09)" data-role="rail" data-step="publish" data-index="4"/>
+          <rect x="624" y="128" width="144" height="48" fill="rgba(45,49,66,0.05)" data-role="rail" data-step="sign" data-index="5"/>
+          <rect x="768" y="128" width="144" height="48" fill="rgba(191,69,32,0.08)" data-role="rail" data-step="sync" data-index="6" data-focal="true"/>
+          <line x1="768" y1="128" x2="912" y2="128" stroke="#bf4520" stroke-width="1"/>
+          <line x1="768" y1="176" x2="912" y2="176" stroke="#bf4520" stroke-width="1"/>
+        </g>
+        <g font-family="'Geist Mono', monospace" font-size="8" font-weight="600" letter-spacing="0.14em" text-anchor="middle">
+          <text x="120" y="60" fill="#4f5d75" data-role="number" data-step="test">01</text><line x1="120" y1="76" x2="120" y2="108" stroke="#bfc0c0"/>
+          <text x="264" y="60" fill="#4f5d75" data-role="number" data-step="scan">02</text><line x1="264" y1="76" x2="264" y2="108" stroke="#bfc0c0"/>
+          <text x="408" y="60" fill="#4f5d75" data-role="number" data-step="lint">03</text><line x1="408" y1="76" x2="408" y2="108" stroke="#bfc0c0"/>
+          <text x="552" y="60" fill="#4f5d75" data-role="number" data-step="publish">04</text><line x1="552" y1="76" x2="552" y2="108" stroke="#bfc0c0"/>
+          <text x="696" y="60" fill="#4f5d75" data-role="number" data-step="sign">05</text><line x1="696" y1="76" x2="696" y2="108" stroke="#bfc0c0"/>
+          <text x="840" y="60" fill="#bf4520" data-role="number" data-step="sync">06</text><line x1="840" y1="76" x2="840" y2="108" stroke="#bf4520"/>
+        </g>
+        <g aria-hidden="true" fill="#f5f5f5" stroke-width="1">
+          <circle cx="120" cy="152" r="36" stroke="#2d3142" data-role="medallion" data-step="test"/>
+          <circle cx="264" cy="152" r="36" stroke="#2d3142" data-role="medallion" data-step="scan"/>
+          <circle cx="408" cy="152" r="36" stroke="#2d3142" data-role="medallion" data-step="lint"/>
+          <circle cx="552" cy="152" r="36" stroke="#2d3142" data-role="medallion" data-step="publish"/>
+          <circle cx="696" cy="152" r="36" stroke="#2d3142" data-role="medallion" data-step="sign"/>
+          <circle cx="840" cy="152" r="36" stroke="none"/>
+          <circle cx="840" cy="152" r="36" fill="rgba(191,69,32,0.08)" stroke="#bf4520" data-role="medallion" data-step="sync" data-focal="true"/>
+        </g>
+        <g aria-hidden="true" fill="none" stroke="#2d3142" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <g transform="translate(108 140)"><path d="M20 8.04l-12.122 12.124a2.857 2.857 0 1 1 -4.041 -4.04l12.122 -12.124" /> <path d="M7 13h8" /> <path d="M19 15l1.5 1.6a2 2 0 1 1 -3 0l1.5 -1.6" /> <path d="M15 3l6 6" /></g>
+          <g transform="translate(252 140)"><path d="M9 9v-1a3 3 0 0 1 6 0v1" /> <path d="M8 9h8a6 6 0 0 1 1 3v3a5 5 0 0 1 -10 0v-3a6 6 0 0 1 1 -3" /> <path d="M3 13l4 0" /> <path d="M17 13l4 0" /> <path d="M12 20l0 -6" /> <path d="M4 19l3.35 -2" /> <path d="M20 19l-3.35 -2" /> <path d="M4 7l3.75 2.4" /> <path d="M20 7l-3.75 2.4" /></g>
+          <g transform="translate(396 140)"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /> <path d="M21 21l-6 -6" /></g>
+          <g transform="translate(540 140)"><path d="M12 3l8 4.5l0 9l-8 4.5l-8 -4.5l0 -9l8 -4.5" /> <path d="M12 12l8 -4.5" /> <path d="M12 12l0 9" /> <path d="M12 12l-8 -4.5" /> <path d="M16 5.25l-8 4.5" /></g>
+          <g transform="translate(684 140)"><path d="M16.555 3.843l3.602 3.602a2.877 2.877 0 0 1 0 4.069l-2.643 2.643a2.877 2.877 0 0 1 -4.069 0l-.301 -.301l-6.558 6.558a2 2 0 0 1 -1.239 .578l-.175 .008h-1.172a1 1 0 0 1 -.993 -.883l-.007 -.117v-1.172a2 2 0 0 1 .467 -1.284l.119 -.13l.414 -.414h2v-2h2v-2l2.144 -2.144l-.301 -.301a2.877 2.877 0 0 1 0 -4.069l2.643 -2.643a2.877 2.877 0 0 1 4.069 0" /> <path d="M15 9h.01" /></g>
+          <g transform="translate(828 140)" stroke="#bf4520"><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4" /> <path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4" /></g>
+        </g>
+        <g font-family="'Geist', sans-serif" text-anchor="middle">
+          <text x="120" y="244" fill="#2d3142" font-size="12" font-weight="600">Test</text><text x="120" y="270" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">pytest in the image,</text><text x="120" y="288" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">network disabled</text>
+          <text x="264" y="244" fill="#2d3142" font-size="12" font-weight="600">Scan</text><text x="264" y="270" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">Grype blocks fixable</text><text x="264" y="288" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">critical CVEs</text>
+          <text x="408" y="244" fill="#2d3142" font-size="12" font-weight="600">Lint</text><text x="408" y="270" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">helm lint + render,</text><text x="408" y="288" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">every chart + profile</text>
+          <text x="552" y="244" fill="#2d3142" font-size="12" font-weight="600">Publish</text><text x="552" y="270" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">push to GHCR with</text><text x="552" y="288" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">SBOM + provenance</text>
+          <text x="696" y="244" fill="#2d3142" font-size="12" font-weight="600">Sign</text><text x="696" y="270" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">cosign keyless,</text><text x="696" y="288" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">GitHub OIDC identity</text>
+          <text x="840" y="244" fill="#bf4520" font-size="12" font-weight="600">Sync</text><text x="840" y="270" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">Argo CD applies apps</text><text x="840" y="288" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">in sync-wave order</text>
+        </g>
+
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

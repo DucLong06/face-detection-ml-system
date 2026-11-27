@@ -1,328 +1,256 @@
 <!-- omit in toc -->
-# Face Detection ML System 
+# Face Detection ML System
+
+A YOLOv11 face detection API and the platform around it: container build,
+signed images, GitOps delivery with Argo CD, an Istio ambient mesh with
+Gateway API routing, and an opt-in telemetry stack. Everything targets a
+single-node Kubernetes cluster that can run on one machine.
+
 <!-- omit in toc -->
 ## Table of Contents
-- [Overview](#overview)
-  - [System Architecture](#system-architecture)
-- [Features](#features)
-  - [Core Components](#core-components)
-  - [Observability Stack](#observability-stack)
-  - [DevOps Automation](#devops-automation)
-- [Repository Structure](#repository-structure)
-- [Prerequisites](#prerequisites)
-  - [Cloud Platform](#cloud-platform)
-  - [Required Tools](#required-tools)
-  - [Optional Tools](#optional-tools)
-- [Infrastructure Setup](#infrastructure-setup)
-  - [1. Google Cloud Configuration](#1-google-cloud-configuration)
-  - [2. Cluster Deployment](#2-cluster-deployment)
-    - [Enable Kubernetes Engine API](#enable-kubernetes-engine-api)
-    - [Generate SSH keys](#generate-ssh-keys)
-    - [Deploy GKE cluster](#deploy-gke-cluster)
-    - [Configure cluster access](#configure-cluster-access)
-  - [3. Jenkins Setup](#3-jenkins-setup)
-- [Application Deployment](#application-deployment)
-- [Observability Stack](#observability-stack-1)
-  - [Monitoring Setup](#monitoring-setup)
-  - [Dashboard Access](#dashboard-access)
-- [CI/CD Pipeline](#cicd-pipeline)
-  - [Jenkins Installation](#jenkins-installation)
-  - [Pipeline Configuration](#pipeline-configuration)
-  - [Deployment Process](#deployment-process)
-  - [Testing](#testing)
+- [Architecture](#architecture)
+- [Components](#components)
+- [API](#api)
+- [Delivery pipeline](#delivery-pipeline)
+- [GitOps and sync waves](#gitops-and-sync-waves)
+- [Observability](#observability)
+- [Quick start](#quick-start)
+  - [Run the API locally](#run-the-api-locally)
+  - [Bootstrap a cluster](#bootstrap-a-cluster)
+- [Repository structure](#repository-structure)
+- [Status](#status)
+- [Roadmap](#roadmap)
+- [Legacy: GKE + Jenkins](#legacy-gke--jenkins)
 
-## Overview
-This project demonstrates a production-grade MLOps pipeline that deploys a YOLOv11-based face detection service on Google Kubernetes Engine (GKE). By leveraging modern cloud-native technologies, it offers a complete solution for automated deployment, comprehensive monitoring, and efficient scaling of machine learning models in production. The pipeline incorporates industry best practices for CI/CD, observability, and infrastructure as code.
+## Architecture
 
-### System Architecture
-The system architecture diagram below illustrates the main components and their interactions:
+![System overview: people, roles and the closed loop](newplans/diagrams/v3/v3-01-overview-editorial.png)
 
-![System Architecture Diagram](images/architecture.png)
+The overview above maps the whole plan-v3 platform: who does what (engineers,
+data engineer, data scientist, API client, ML engineer, data analyst, admin —
+each gated by a Keycloak role), the medallion lakehouse, GPU training, canary
+serving, the drift loop, and the Argo Workflows bar that orchestrates every
+job. Every arrow is labeled with the action it carries. Open
+[v3-01-overview-editorial.html](newplans/diagrams/v3/v3-01-overview-editorial.html)
+in a browser: the main flows are animated — a small packet travels each chain,
+hand to hand.
 
-## Features
+Two paths meet at the API:
 
-### Core Components
-- **ML Service**: Production-ready face detection service powered by YOLOv11
-- **Cloud Infrastructure**: Fully automated GCP infrastructure using Terraform and Ansible
-- **Kubernetes Orchestration**: Scalable deployment on Google Kubernetes Engine (GKE)
+- **Delivery path (top).** Changes arrive as pull requests; GitHub Actions
+  tests, scans and lints. On `main` the image is pushed to GHCR and signed. Argo CD
+  pulls the manifests from git and syncs the cluster; nothing is applied with
+  `kubectl` by hand after the bootstrap.
+- **Request path (bottom).** A client reaches the Istio gateway, which is a
+  `ClusterIP` service on port 8080 (no LoadBalancer, no host port). An
+  `HTTPRoute` forwards `/detect`, `/docs`, `/openapi.json` and `/health` to
+  the API. Traffic between the gateway and the pod is mTLS through the
+  ambient data plane, without sidecars.
 
-### Observability Stack
-- **Metrics Monitoring**: Real-time performance tracking with Prometheus and Grafana
-- **Log Management**: Centralized logging with Elasticsearch, Logstash, and Kibana (ELK Stack)
-- **Distributed Tracing**: Request tracing and performance analysis with Jaeger
+## Components
 
-### DevOps Automation
-- **CI/CD Pipeline**: Automated testing and deployment using Jenkins
-- **Infrastructure as Code**: Version-controlled infrastructure with Terraform
-- **Configuration Management**: Automated provisioning with Ansible
+| Component | Where | Role |
+|-----------|-------|------|
+| Face Detection API | `api/`, `Dockerfile`, `models/` | FastAPI service running a YOLOv11n face model on CPU; non-root image with separate `test` and `runtime` targets |
+| Application chart | `charts/face-detection/` | Deployment, Service, HTTPRoute, plus ServiceMonitor, alert rules and a Grafana dashboard behind `monitoring.enabled` |
+| GPU gauges | `charts/gpu-metrics/` | Reads `nvidia-smi` and pushes gauges to the Pushgateway; does not request a GPU resource |
+| GitOps root | `bootstrap/` | Argo CD app-of-apps chart; one Application per platform component, grouped by profile flags |
+| Component values | `apps/` | Values files for cert-manager, Istio (base, istiod, CNI, ztunnel), the gateway and the telemetry charts |
+| CI | `.github/workflows/ci.yaml` | Test, scan, lint, publish, sign; third-party actions pinned to commit SHAs |
+| Bootstrap script | `scripts/bootstrap-cluster.sh` | Installs Argo CD and applies the root chart; safe to re-run |
 
-## Repository Structure
+Resource policy: every workload sets `requests` only. Limits are
+intentionally not set.
+
+## API
+
+| Method | Path | Returns |
+|--------|------|---------|
+| `GET` | `/health` | `{"status": "healthy"}` |
+| `POST` | `/detect/faces` | JSON: `total_faces`, `image` (width, height), `boxes[]` (`xmin`, `ymin`, `xmax`, `ymax`, `confidence`, `class_id`, `class_name`), `processing_time` |
+| `POST` | `/detect/faces/image` | The input image with boxes drawn (JPEG); headers `X-Total-Faces`, `X-Processing-Time` |
+| `GET` | `/metrics` | Prometheus metrics; reachable inside the cluster only, the HTTPRoute does not expose it |
+
+Both `POST` endpoints take a multipart form field named `file`.
+
+| Environment variable | Purpose |
+|----------------------|---------|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP gRPC endpoint for traces. Unset: spans are created but not exported |
+| `OTEL_EXPORTER_OTLP_INSECURE` | `true` (default) for a plaintext collector endpoint |
+| `OTEL_SERVICE_NAME` | Service name on spans (default `face-detection`) |
+
+## Delivery pipeline
+
+![Delivery flow, animated](newplans/diagrams/v3/v3-05-delivery-flow.png)
+
+The picture shows one delivery story: push, build, scan, push, sign, pull
+manifests, admit, run. Open
+[v3-05-delivery-flow.html](newplans/diagrams/v3/v3-05-delivery-flow.html) in a
+browser to watch a packet travel the pipeline step by step — each tool pulses
+when the packet arrives, like data moving through the system.
+
+![Delivery pipeline](images/diagrams/delivery-pipeline.png)
+
+| Stage | Job | What it does |
+|-------|-----|--------------|
+| Test | `test` | Builds the `test` image target and runs pytest in it with `--network none` |
+| Scan | `test` | Builds the `runtime` target and scans it with Grype; fails on critical findings that have a fix |
+| Lint | `charts` | `helm lint` and `helm template` for both charts and the root chart, with and without the telemetry profile |
+| Publish | `publish` | Pushes `ghcr.io/<repo>` tagged with the short SHA and `main`, with SBOM and provenance attestations |
+| Sign | `publish` | `cosign sign` by digest, keyless through GitHub OIDC |
+| Sync | Argo CD | Applies the Applications in sync-wave order (next section) |
+
+The picture shows the stages in gate order. In the workflow `test` and
+`charts` run in parallel, and `publish` needs both and runs only for `main`.
+Pull requests never see registry credentials.
+
+## GitOps and sync waves
+
+`bootstrap/` renders one Argo CD Application per component. All of them use
+automated sync with prune and self-heal. Profiles switch groups on and off;
+turning a profile off prunes its workloads.
+
+| Wave | Profile `core` (default on) | Profile `telemetry` (default off) |
+|------|-----------------------------|-----------------------------------|
+| 0 | cert-manager, istio-base | |
+| 1 | istiod, istio-cni | |
+| 2 | ztunnel | kube-prometheus-stack |
+| 3 | gateway | Pushgateway, Loki, Jaeger |
+| 4 | face-detection | OpenTelemetry Collector, gpu-metrics (extra flag) |
+
+When `telemetry` is on, the root chart also turns on `monitoring.enabled`
+for the API chart and points its trace export at the collector. Host-specific
+values (CNI directories, image override, proxy settings for the Argo CD repo
+server) are passed at bootstrap time from files kept outside git; see
+[bootstrap/README.md](bootstrap/README.md).
+
+## Observability
+
+![Observability](images/diagrams/observability.png)
+
+- **Metrics.** Prometheus scrapes the API through a ServiceMonitor.
+  Batch-style sources (GPU gauges now, drift reports later) push to the
+  Pushgateway.
+- **Logs.** The OpenTelemetry Collector runs as a daemonset, tails pod log
+  files and ships them to Loki over OTLP.
+- **Traces.** The API exports OTLP to the collector, which forwards to
+  Jaeger v2 with an embedded Badger store.
+- **Dashboards.** Grafana gets Prometheus, Loki and Jaeger as data sources.
+  The API chart ships its own dashboard as a ConfigMap.
+
+| Metric | Type | Meaning |
+|--------|------|---------|
+| `http_requests_total` | counter | Requests by route template, method and status |
+| `http_request_duration_seconds` | histogram | Request latency by route template and method |
+| `face_detection_inference_duration_seconds` | histogram | Model inference time per image |
+| `face_detection_faces_per_image` | histogram | Faces detected per image |
+| `face_detection_confidence` | histogram | Confidence of each detected face |
+| `gpu_*` | gauges | Utilization, memory, temperature, power, fan (from `charts/gpu-metrics`) |
+
+Alert rules: `FaceDetectionDown`, `FaceDetectionHighErrorRate`,
+`FaceDetectionSlowInference`, `GpuMetricsStale`, `GpuTemperatureHigh`,
+`GpuMemoryAlmostFull`.
+
+## Quick start
+
+### Run the API locally
+
+```bash
+# Unit tests, inside the image, without network
+docker build --target test -t face-detection:test .
+docker run --rm --network none face-detection:test
+
+# Serve
+docker build -t face-detection .
+docker run --rm -p 8000:8000 face-detection
+
+curl http://localhost:8000/health
+curl -F file=@api/test_face.jpg http://localhost:8000/detect/faces
+curl -F file=@api/test_face.jpg http://localhost:8000/detect/faces/image -o out.jpg
+```
+
+### Bootstrap a cluster
+
+Needs `kubectl` and `helm` pointed at an empty cluster.
+
+```bash
+# Validate against the API server, change nothing
+DRY_RUN=1 scripts/bootstrap-cluster.sh
+
+# Install Argo CD, apply the root chart, wait for every Application
+WAIT=1 scripts/bootstrap-cluster.sh
+```
+
+Smoke test from the node (the gateway is `ClusterIP` only):
+
+```bash
+GW=$(kubectl -n istio-ingress get svc public-gateway-istio -o jsonpath='{.spec.clusterIP}')
+curl -H 'Host: face-detection.local' -F file=@api/test_face.jpg http://$GW:8080/detect/faces
+```
+
+Variables, profiles and the telemetry prerequisites are documented in
+[bootstrap/README.md](bootstrap/README.md).
+
+## Repository structure
+
 ```
 .
-├── api/                                # Face detection API service
-├── charts/                             # Helm charts for deployment
-│   ├── face-detection/                 # Application chart
-│   └── nginx-ingress/                  # Ingress controller
-├── custom_images/                      # Custom container images
-│   └── jenkins/                        # Jenkins configuration
-├── infrastructure/                     # Infrastructure as Code
-│   ├── ansible/                        # Ansible playbooks
-│   ├── credentials/                    # GCP credentials
-│   ├── ssh_keys/                       # SSH keys for instances
-│   └── terraform/                      # Terraform configurations
-├── models/                             # ML model files
-├── monitoring/                         # Observability components
-│   ├── K8s/                            # Kubernetes monitoring
-│   │   ├── elk-filebeat/               # ELK Stack configuration
-│   │   ├── helmfile.yaml               # Helm releases
-│   │   ├── jaeger/                     # Distributed tracing
-│   │   └── kube-prometheus-stack/      # Prometheus & Grafana
-│   └── Local/                          # Local monitoring setup
-├── notebooks/                          # Training notebooks
-└── scripts/                            # Utility scripts
+├── api/                      # FastAPI service, metrics, tests
+├── models/                   # YOLOv11n face weights
+├── Dockerfile                # base / test / runtime targets
+├── charts/
+│   ├── face-detection/       # application chart
+│   ├── gpu-metrics/          # GPU gauges through the Pushgateway
+│   └── nginx-ingress/        # legacy
+├── apps/                     # values per platform component
+│   ├── cert-manager/
+│   ├── istio/
+│   ├── gateway/
+│   ├── face-detection/
+│   └── telemetry/
+├── bootstrap/                # Argo CD app-of-apps chart
+├── scripts/
+│   └── bootstrap-cluster.sh
+├── .github/workflows/ci.yaml
+├── images/diagrams/          # diagrams used in this README (HTML source + PNG)
+├── newplans/                 # roadmap documents and design diagrams
+├── notebooks/                # training notebooks
+└── infrastructure/, Jenkinsfile, custom_images/, monitoring/   # legacy (GKE + Jenkins)
 ```
 
-## Prerequisites
+## Status
 
-### Cloud Platform
-- Google Cloud Platform account with billing enabled
-- Sufficient permissions to create GKE clusters and service accounts
+| Area | State |
+|------|-------|
+| API image | Built and tested: pytest in the image, real inference checked through the gateway |
+| Application chart | Installed on a local single-node cluster; HTTPRoute accepted, requests served through the Istio gateway over mTLS |
+| Istio ambient + gateway | Installed from the values in `apps/`; a request with an unknown `Host` returns 404 |
+| GPU gauges | Chart tested in a throwaway namespace; values matched `nvidia-smi` on the host |
+| Argo CD app-of-apps | Rendered and accepted by a server-side dry run; first live sync is the next step |
+| Telemetry profile | Values rendered; collector, Jaeger, Loki and Alertmanager configs pass their own validators; not installed yet |
+| CI workflow | Passes `actionlint`; has not run on GitHub yet (it runs for pull requests and `main`) |
 
-### Required Tools
-| Tool             | Minimum Version | Purpose                       |
-| ---------------- | --------------- | ----------------------------- |
-| Google Cloud SDK | ≥ 440.0.0       | GCP resource management       |
-| Terraform        | ≥ 1.5.0         | Infrastructure provisioning   |
-| kubectl          | ≥ 1.26.0        | Kubernetes cluster management |
-| Helm             | ≥ 3.12.0        | Package management            |
-| Helmfile         | ≥ 0.151.0       | Helm chart orchestration      |
-| Docker           | ≥ 24.0.0        | Container management          |
+## Roadmap
 
-### Optional Tools
-- kubens - Kubernetes namespace switching utility
-- kubectx - Kubernetes context switching utility
+![Roadmap](images/diagrams/roadmap.png)
 
-## Infrastructure Setup
+| Phase | Scope |
+|-------|-------|
+| P0 | Spikes for the risky pieces, design sign-off |
+| T0a | Single-node cluster, Argo CD, Istio ambient, application chart |
+| T6a | Prometheus, OpenTelemetry Collector, Loki, Jaeger v2 |
+| T0b | Kyverno policies, strict mTLS, sealed-secrets, Keycloak |
+| T1 | SeaweedFS, CloudNativePG, lakeFS, Lakekeeper; bronze, silver and gold tables |
+| T2 | MLflow, training with pinned wheels, ONNX export, signed model artifacts |
+| T3 | KServe in Standard mode, weighted HTTPRoute |
+| T4 | Drift detection that triggers retraining, evaluation gate, canary, human approval |
+| T6b | Backups with a restore drill, dashboards |
 
-### 1. Google Cloud Configuration
-1. Install and configure Google Cloud SDK:
-```bash
-# Follow installation guide at: cloud.google.com/sdk/docs/install
-gcloud init
-gcloud auth application-default login
-```
-2. Create service account:
-- Configure editor role
-- Store credentials in `infrastructure/credentials/`
-- Update configuration in [`terraform/terraform.tfvars`](https://github.com/DucLong06/face-detect-gke-observability/blob/bb9611ee20d2f6536710a32eac5848f7dd1cf2de/infrastructure/terraform/terraform.tfvars#L2-L5)
+Planning documents and design diagrams are in [newplans/](newplans/).
 
-![Service Account Creation](images/service-account-creation.gif)
+## Legacy: GKE + Jenkins
 
-### 2. Cluster Deployment
-#### Enable Kubernetes Engine API
-
-Before creating a GKE cluster, you need to enable the Kubernetes Engine API for your Google Cloud Project:
-
-1. Navigate to Google Cloud Console Marketplace:
-   ```
-   https://console.cloud.google.com/marketplace/product/google/container.googleapis.com
-   ```
-   
-2. Ensure you have selected the correct project in the Google Cloud Console header
-
-3. On the Kubernetes Engine API page, click the "Enable" button
-
-4. Once enabled, you'll see a "Manage" button and status indicating the API is active
-  ![Enable k8s gke](images/enable-k8s-api.png)
-
-**Note**: Enabling this API is a prerequisite for all GKE operations and only needs to be done once per project. If you encounter any "API not enabled" errors during cluster creation, ensure this step has been completed successfully.
-
-#### Generate SSH keys
-```bash
-cd infrastructure
-make generate-key # Generate SSH keys
-```
-
-#### Deploy GKE cluster
-```bash
-make init
-make plan
-make apply  # Takes approximately 10-15 minutes
-```
-
-#### Configure cluster access
-```bash
-gcloud container clusters get-credentials [CLUSTER_NAME] --region [REGION]
-kubectx [CLUSTER_NAME]
-```
-
-![Cluster Connection](images/cluster-connection.gif)
-
-### 3. Jenkins Setup
-Deploy Jenkins on Google Compute Engine using Ansible:
-```bash
-cd infrastructure
-make deploy
-```
-
-![Ansible Jenkins](images/ansible-jenkins.png)
-
-## Application Deployment
-
-1. Create required namespaces:
-```bash
-kubectl create namespace model-serving
-kubectl create namespace nginx-ingress
-```
-
-2. Deploy components:
-```bash
-# Install Nginx ingress controller
-helm upgrade --install nginx-ingress charts/nginx-ingress --namespace nginx-ingress 
-
-# Deploy face detection service
-helm upgrade --install face-detection charts/face-detection --namespace model-serving
-```
-
-## Observability Stack
-
-### Monitoring Setup
-1. Setup with Helmfile:
-```bash
-# Using Helmfile (recommended)
-cd monitoring/K8s
-helmfile sync
-```
-
-2. Setup with Docker:
-```bash
-# Alternative: Using Docker Compose
-cd monitoring/Local
-docker compose up -d
-cd elk && docker compose up -d
-```
-
-### Dashboard Access
-1. Grafana (`http://[NODE_IP]:30000`):
-```bash
-# Retrieve admin password
-kubectl get secret kube-prometheus-stack-grafana -o jsonpath="{.data.admin-password}" | base64 --decode
-```
-
-![Grafana Dashboard](images/grafana-dashboard.png)
-
-2. Kibana (`http://[NODE_IP]:5601`):
-```bash
-# Retrieve elastic user password
-kubectl get secret elasticsearch-master-credentials -o jsonpath="{.data.password}" | base64 --decode
-```
-
-![Kibana Interface](images/kibana-interface.png)
-
-3. Jaeger UI is accessible at `http://[NODE_IP]:16686`
-
-![Jaeger Tracing](images/jaeger-tracing.png)
-
-## CI/CD Pipeline
-
-### Jenkins Installation
-1. Connect to Google Compute Engine:
-```bash
-cd infrastructure 
-ssh -i ssh_keys/jenkins_key [USERNAME]@[GCE_EXTERNAL_IP]
-```
-
-2. Access Jenkins UI:
-- Navigate to `http://[GCE_EXTERNAL_IP]:8081`
-- Retrieve initial admin password:
-```bash
-sudo docker exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
-```
-
-![Jenkins Setup through Docker](images/jenkins-docker-setup.gif)
-
-### Pipeline Configuration
-1. Install required plugins:
-- Kubernetes
-- Docker and Docker Pipeline
-- Google Cloud SDK
-
-![Install Plugins Jenkins](images/install-plugins-jenkins.gif)
-
-Note: If Jenkins fails to restart after plugin installation, SSH into the GCE instance and restart the container:
-```bash
-sudo docker start jenkins
-```
-
-2. Configure credentials:
-- GitHub authentication
-![GitHub Credentials](images/jenkins-credential-github.gif)
-- DockerHub access token
-![Docker Credentials](images/jenkins-credental-dockerhub.gif)
-- GKE service account
-```bash
-# Create service account
-kubectl create serviceaccount model-serving-sa -n model-serving
-
-# Get token (default expiration: 1 hour)
-kubectl create token model-serving-sa -n model-serving
-```
-![GKE Credentials](images/jenkins-credential-gke.gif)
-**Note:** 
-- Default token has 1 hour expiration time
-- To create token with longer duration, use the `--duration` flag
-
-Example:
-```bash
-# Create token valid for 1 year 
-kubectl create token model-serving-sa -n model-serving --duration=8760h
-```
-4. Set up GKE permissions:
-```bash
-# Create admin binding for model-serving-sa service account
-kubectl create clusterrolebinding model-serving-admin-binding \
-  --clusterrole=cluster-admin \
-  --serviceaccount=model-serving:model-serving-sa
-
-# Create admin binding for default service account
-kubectl create clusterrolebinding cluster-admin-default-binding \
-  --clusterrole=cluster-admin \
-  --user=system:serviceaccount:model-serving:default
-```
-
-![Jenkins GKE Configuration](images/jenkins-gke-config.gif)
-
-4. Configure pipeline:
-- Create pipeline job
-- Link Git repository
-- Set up Jenkinsfile
-
-![Pipeline Configuration](images/jenkins-pipeline-config.gif)
-
-### Deployment Process
-The CI/CD pipeline includes the following stages:
-1. Code validation and linting
-2. Automated testing
-3. Docker image building
-4. Container registry push
-5. GKE deployment
-
-![Pipeline Execution](images/jenkins-pipeline-done.png)
-
-### Testing
-1. Verify service status:
-```bash
-kubectl get services -n model-serving
-```
-
-2. Test endpoints:
-```bash
-# Health check endpoint
-curl http://[SERVICE_IP]:8000/health
-
-# Face detection endpoint
-curl -X POST http://[SERVICE_IP]:8000/detect/faces/image \
-  -F "image=@/path/to/image.jpg"
-```
-
-![API Testing](images/api-testing.gif)
+The first version of this project ran on Google Kubernetes Engine with
+Terraform, Ansible, Jenkins, nginx ingress and the ELK stack. That
+walkthrough, with its screenshots, is kept in
+[README-legacy-gke.md](README-legacy-gke.md).
