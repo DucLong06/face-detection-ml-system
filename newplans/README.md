@@ -65,7 +65,7 @@ Một trục dọc: Engineers → `OPEN PR` GitHub → `RUN CI` GitHub Actions �
 
 ![Roadmap: nine phases to a closed drift loop](diagrams/v3/v3-04-roadmap-phases.png)
 
-Hàng phase trái → phải, mỗi phase = icon + `ID · số ngày` + 2–4 dòng caption; mũi tên ghi **thứ phase đó bàn giao** (`A1 SIGNED OFF`, `CLUSTER UP`, `TELEMETRY ON`, `CLUSTER HARDENED`, `GOLD READY`, `MODEL SIGNED`, `CANARY LIVE`, `LOOP CLOSED`): P0 → T0a → T6a → T0b → T1 → T2 → T3 → **T4 (milestone, tên màu cam)** → T6b. T1 / T2 / T3 / T6b có mũi tên đứt `OPT IN` xuống lane **-EXT** (DATA-STREAM · DATA-GOV · DATA-EXT · TRAIN-EXT · SERVE-EXT · OBS-EXT · SEC-EXT · remote GPU lane). Dưới cùng là **thước ngày** tỉ lệ theo số ngày: core 19.5 ngày làm việc, khoảng 5 tuần. **Không có T5 (RAG) và RAG-EXT** trong hình.
+Hàng phase trái → phải, mỗi phase = icon + ID + 2–4 dòng caption; mũi tên ghi **thứ phase đó bàn giao** (`A1 SIGNED OFF`, `CLUSTER UP`, `TELEMETRY ON`, `CLUSTER HARDENED`, `GOLD READY`, `MODEL SIGNED`, `CANARY LIVE`, `LOOP CLOSED`): P0 → T0a → T6a → T0b → T1 → T2 → T3 → **T4 (milestone, tên màu cam)** → T6b. T1 / T2 / T3 / T6b có mũi tên đứt `OPT IN` xuống lane **-EXT** (DATA-STREAM · DATA-GOV · DATA-EXT · TRAIN-EXT · SERVE-EXT · OBS-EXT · SEC-EXT · remote GPU lane). Hình không ghi số ngày / thời lượng. **Không có T5 (RAG) và RAG-EXT** trong hình.
 
 ### 0.6 Render lại
 
