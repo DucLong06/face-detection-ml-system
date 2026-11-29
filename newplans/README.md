@@ -16,9 +16,8 @@
 **Style chung của cả 5 hình** (theo feedback của Long, chi tiết ở [`diagram-drawing-guide.md`](diagram-drawing-guide.md) mục *Editorial style*):
 
 - **Card trong suốt, chỉ có icon**: mỗi tool = logo thật (hoặc icon nét mảnh cho storage / server / người) + **tên đậm** + **caption mono** ngắn. Không có ô nền trắng, không đổ bóng sau icon. Chỉ **lane / zone** có nền màu rất nhạt để gom nhóm.
-- **Mũi tên ghi hành động**: nhãn chữ in hoa ngay trên đường (`OPEN PR`, `SCAN IMAGE`, `TRIGGER RETRAIN`, `WRITE IF PASS`…), **không có badge số tròn**. Màu theo ngữ nghĩa: xám = hành động / điều khiển, xanh dương = dữ liệu / traffic, cam đậm = vòng drift, đứt nét = pull / schedule / hỗ trợ.
+- **Mũi tên ghi hành động**: nhãn chữ in hoa ngay trên đường (`OPEN PR`, `SCAN IMAGE`, `TRIGGER RETRAIN`, `WRITE IF PASS`…), không đánh số thứ tự. Màu theo ngữ nghĩa: xám = hành động / điều khiển, xanh dương = dữ liệu / traffic, cam đậm = vòng drift, đứt nét = pull / schedule / hỗ trợ.
 - **Người dùng thật + phân quyền Keycloak** (overview, medallion, drift loop): mỗi persona (Data scientist ở đầu luồng train, Data engineer, Data analyst, ML engineer, API client, Admin) có **role chip** đúng tên role Keycloak; Engineer push code mang chip xám `GitHub PR` vì đi qua GitHub chứ không qua Keycloak. Một **đường SSO chấm cam** chạy ngang và một **bảng KEYCLOAK ROLES** dưới hình ghi rõ mỗi role mở được gì. Delivery flow và roadmap không có người dùng Keycloak nên không có hai phần này.
-- **Không có RAG** trong bất kỳ hình v3 nào (RAG chưa làm).
 - Không mũi tên cắt qua chữ: mọi nhãn có nền giấy che đường kẻ; tên và caption không chồng nhau.
 - Font Geist / Geist Mono / Instrument Serif, nền giấy `#f5f5f5`, legend strip ở cuối hình (trừ delivery flow, chỉ có một loại mũi tên chính).
 
@@ -65,11 +64,11 @@ Một trục dọc: Engineers → `OPEN PR` GitHub → `RUN CI` GitHub Actions �
 
 ![Roadmap: nine phases to a closed drift loop](diagrams/v3/v3-04-roadmap-phases.png)
 
-Hàng phase trái → phải, mỗi phase = icon + ID + 2–4 dòng caption; mũi tên ghi **thứ phase đó bàn giao** (`A1 SIGNED OFF`, `CLUSTER UP`, `TELEMETRY ON`, `CLUSTER HARDENED`, `GOLD READY`, `MODEL SIGNED`, `CANARY LIVE`, `LOOP CLOSED`): P0 → T0a → T6a → T0b → T1 → T2 → T3 → **T4 (milestone, tên màu cam)** → T6b. T1 / T2 / T3 / T6b có mũi tên đứt `OPT IN` xuống lane **-EXT** (DATA-STREAM · DATA-GOV · DATA-EXT · TRAIN-EXT · SERVE-EXT · OBS-EXT · SEC-EXT · remote GPU lane). Hình không ghi số ngày / thời lượng. **Không có T5 (RAG) và RAG-EXT** trong hình.
+Hàng phase trái → phải, mỗi phase = icon + ID + 2–4 dòng caption; mũi tên ghi **thứ phase đó bàn giao** (`A1 SIGNED OFF`, `CLUSTER UP`, `TELEMETRY ON`, `CLUSTER HARDENED`, `GOLD READY`, `MODEL SIGNED`, `CANARY LIVE`, `LOOP CLOSED`): P0 → T0a → T6a → T0b → T1 → T2 → T3 → **T4 (milestone, tên màu cam)** → T6b. T1 / T2 / T3 / T6b có mũi tên đứt `OPT IN` xuống lane **-EXT** (DATA-STREAM · DATA-GOV · DATA-EXT · TRAIN-EXT · SERVE-EXT · OBS-EXT · SEC-EXT · remote GPU lane). Hình không ghi số ngày / thời lượng.
 
 ### 0.6 Render lại
 
-Generator Python tự chứa (đọc `assets/template.html` + `references/primitive-icons.md` của skill diagram-design, icon PNG ở `docs/reviews/readme-diagrams/icons/`, ghi HTML rồi chụp PNG bằng Chrome headless ở scale 2):
+Generator Python tự chứa (đọc `assets/template.html` + `references/primitive-icons.md` của skill diagram-design — repo `cathrynlavery/diagram-design` commit `795eec4`, thư mục `skills/diagram-design` —, icon PNG ở `docs/reviews/readme-diagrams/icons/`, ghi HTML rồi chụp PNG bằng Chrome headless ở scale 2):
 
 | Hình | Generator | Output |
 |---|---|---|
