@@ -30,10 +30,7 @@ The overview above maps the whole plan-v3 platform: who does what (engineers,
 data engineer, data scientist, API client, ML engineer, data analyst, admin —
 each gated by a Keycloak role), the medallion lakehouse, GPU training, canary
 serving, the drift loop, and the Argo Workflows bar that orchestrates every
-job. Every arrow is labeled with the action it carries. Open
-[v3-01-overview-editorial.html](newplans/diagrams/v3/v3-01-overview-editorial.html)
-in a browser: the main flows are animated — a small packet travels each chain,
-hand to hand.
+job. Every arrow is labeled with the action it carries.
 
 Two paths meet at the API:
 
@@ -81,13 +78,10 @@ Both `POST` endpoints take a multipart form field named `file`.
 
 ## Delivery pipeline
 
-![Delivery flow, animated](newplans/diagrams/v3/v3-05-delivery-flow.png)
+![Delivery flow: build, scan, sign, admit](newplans/diagrams/v3/v3-05-delivery-flow.png)
 
 The picture shows one delivery story: push, build, scan, push, sign, pull
-manifests, admit, run. Open
-[v3-05-delivery-flow.html](newplans/diagrams/v3/v3-05-delivery-flow.html) in a
-browser to watch a packet travel the pipeline step by step — each tool pulses
-when the packet arrives, like data moving through the system.
+manifests, admit, run.
 
 | Stage | Job | What it does |
 |-------|-----|--------------|
@@ -219,8 +213,12 @@ Variables, profiles and the telemetry prerequisites are documented in
 
 ## Status
 
+Progress as of 2026-11-24: P0 (spikes) is done, T0a is in progress and its
+exit test has not passed yet, the later phases have not started.
+
 | Area | State |
 |------|-------|
+| P0 spikes | S1, S3, S4, S5, S6 passed; S2 (local LLM) deferred because RAG is outside core |
 | API image | Built and tested: pytest in the image, real inference checked through the gateway |
 | Application chart | Installed on a local single-node cluster; HTTPRoute accepted, requests served through the Istio gateway over mTLS |
 | Istio ambient + gateway | Installed from the values in `apps/`; a request with an unknown `Host` returns 404 |
@@ -235,7 +233,7 @@ Variables, profiles and the telemetry prerequisites are documented in
 
 | Phase | Scope |
 |-------|-------|
-| P0 | Spikes for the risky pieces, design sign-off |
+| P0 | Design sign-off, spikes S1-S6 for the risky pieces |
 | T0a | Single-node cluster, Argo CD, Istio ambient, application chart |
 | T6a | Prometheus, OpenTelemetry Collector, Loki, Jaeger v2 |
 | T0b | Kyverno policies, strict mTLS, sealed-secrets, Keycloak |
@@ -243,9 +241,13 @@ Variables, profiles and the telemetry prerequisites are documented in
 | T2 | MLflow, training with pinned wheels, ONNX export, signed model artifacts |
 | T3 | KServe in Standard mode, weighted HTTPRoute |
 | T4 | Drift detection that triggers retraining, evaluation gate, canary, human approval |
-| T6b | Backups with a restore drill, dashboards |
+| T6b | Backups with a restore drill, dashboards, optional demo tunnel |
 
-Planning documents and design diagrams are in [newplans/](newplans/).
+T4 is the main milestone. RAG is not part of the core roadmap; it is an
+optional exercise (RAG-EXT), like the other `-EXT` exercises that bring in
+heavier tools after their core phase. The plan, exit tests and current
+progress are in [newplans/plan.md](newplans/plan.md); design diagrams and the
+architecture review are in [newplans/](newplans/).
 
 ## Legacy: GKE + Jenkins
 
