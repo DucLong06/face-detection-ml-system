@@ -1,43 +1,42 @@
-# T2 — ML Platform (L3, full Kubeflow)
+# T2 — ML platform (MLflow 3, Argo Workflows, ONNX đã ký)
 
-**Priority:** P1 · **Status:** pending · **Depends:** T1 · **Blocks:** T3,T4 · **Sơ đồ:** `diagrams/icons/03-ml-platform.png`
+**Plan:** v3 · **Thứ tự:** sau T1, trước T3 · **Trạng thái:** chưa bắt đầu (spike S1, S6 đã PASS 2026-11-23) · **Hình:** lane Train của [`v3-01-overview-editorial.png`](diagrams/v3/v3-01-overview-editorial.png)
 
-## Overview
-Nền tảng ML đầy đủ: explore (Notebooks) → training DAG (Pipelines) → HPO (Katib) → distributed (Ray) → tracking/registry (MLflow) → feature store (Feast) → export (ONNX/TensorRT). Multi-user qua Kubeflow Profiles + SSO.
+## Tổng quan
 
-## Namespace `ml-platform` + Tools
+Train image có PyTorch pin cứng (dòng wheel cuối còn hỗ trợ GPU local), chạy trong **Argo Workflows** trên GPU local (một tenant một lúc), HPO bằng **Optuna**, tracking + registry bằng **MLflow 3** (aliases), export **ONNX**, ký bằng **cosign**. Champion v0 = model YOLOv11n hiện có; challenger = YOLO26n fine-tune trên Gold.
 
-| Tool | Vai trò |
-|---|---|
-| **Kubeflow Pipelines** | training DAG tái lập (load→preprocess→train→eval→register→export) |
-| **Kubeflow Notebooks** | DS explore data, multi-user Profiles (map role SSO) |
-| **Katib** | hyperparameter tuning (HPO) |
-| **Ray / KubeRay** | distributed training/tuning ở scale |
-| **MLflow** | experiment tracking + model registry (stage None→Staging→Prod→Archived) |
-| **Feast** | feature store: offline (Iceberg via Trino) + online (Redis) |
-| **ONNX / TensorRT** | export tối ưu inference (TensorRT INT8 trên GPU) |
+## Công cụ + namespace (dự kiến, chốt khi làm)
 
-## Design
-- **Boundary orchestrator:** Kubeflow = ML training; Airflow = data ETL (T1). Không chồng.
-- **Feast:** offline store đọc Gold (Iceberg) → materialize sang Redis online → train + serve dùng chung định nghĩa feature (consistency train/serve).
-- **Ray:** scale training YOLOv11 + Katib trials song song trên GPU node pool.
-- **Registry:** MLflow link model ↔ dataset (lakeFS version) ↔ Iceberg snapshot → full reproducibility.
-- **Profiles:** mỗi role SSO → 1 Kubeflow Profile (namespace ảo) → isolation multi-user.
+| Namespace | Công cụ | Vai trò |
+|---|---|---|
+| `mlflow` | MLflow 3 (backend CNPG, artifact SeaweedFS) | runs, metrics, registry với alias `@champion` / `@challenger` |
+| `argo` | Argo Workflows | train workflow, Optuna trials |
+| (profile TRAIN) | train image, `runtimeClassName: nvidia` | job train trên GPU local |
+| (CI) | buildx | image train multi-arch (amd64 + arm64 cho lane từ xa) |
 
-## Build Steps
-1. Kubeflow (Pipelines + Notebooks + Katib + Profiles + Central Dashboard) qua ArgoCD.
-2. MLflow + PostgreSQL backend + MinIO/Iceberg artifact.
-3. Feast: định nghĩa feature, offline (Trino/Iceberg) + online (Redis).
-4. KubeRay operator + RayCluster (GPU).
-5. Training pipeline component: load Feast→train (Ray)→eval mAP→register MLflow→export ONNX→TensorRT.
+## Bước
 
-## Success Criteria
-- [ ] Training DAG chạy end-to-end, log MLflow, model versioned + staged
-- [ ] Katib (qua Ray) tìm HP tốt hơn ≥1–2% accuracy
-- [ ] Feast serve online feature < 10ms; train/serve consistency
-- [ ] ONNX serve được; mAP không giảm >1% vs PyTorch
-- [ ] Kubeflow Profile theo role SSO hoạt động
+1. MLflow 3 + backend Postgres + artifact S3.
+2. Train image (pin trong file versions; Renovate bỏ qua pin GPU).
+3. Argo workflow: pin snapshot Gold → train → eval → export ONNX → cosign → đăng ký `@challenger`.
+4. Optuna trials trong cùng workflow.
+5. Lineage tags trên mỗi run: `git_sha`, `lakefs_commit`, `iceberg_snapshot_id`, image digest.
+6. `scripts/import_external_run.py`: đọc `handoff/<ngày>-<job>/manifest.json` từ lane thủ công, tạo run MLflow tag `executed_on`.
 
-## Risks
-- Kubeflow + Ray + Feast nhiều component → quota namespace `ml-platform` rộng.
-- GPU scheduling (Ray train vs Triton serve vs vLLM) → cần kế hoạch GPU node pool (open question #1).
+## Tiêu chí xong
+
+- [ ] Một run → ONNX đã ký, đăng ký `@challenger`, đủ lineage tags
+- [ ] Đo vRAM thật khi train trên WIDER FACE (spike S1 chỉ chạy dataset 4 ảnh)
+- [ ] Import được một run từ thư mục handoff
+
+## Bài tập tùy chọn
+
+- **TRAIN-EXT:** KFP standalone, Katib, KubeRay.
+- **Feast** (trong nhóm TRAIN): feature thống kê ảnh, phạm vi trung thực.
+- **Lane thủ công:** Remote GPU workstation (train lớn, benchmark engine GPU), Colab (training burst). Chỉ số liệu quay về qua handoff; engine GPU không mang về được.
+
+## Rủi ro
+
+- Bản PyTorch/CUDA mới bỏ hỗ trợ GPU local → giữ pin, bản mới đi lane từ xa.
+- GPU đang có tenant khác → bước `gpu-guard` trước khi train.

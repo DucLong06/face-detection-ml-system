@@ -1,41 +1,25 @@
-# T5 — RAG / LLM (L3 · AI Track 4B, best-of-breed)
+# T5 → RAG-EXT — bài tập tùy chọn, KHÔNG thuộc core
 
-**Priority:** P2 (cuối/song song) · **Status:** pending · **Depends:** T1,T6 · **Sơ đồ:** `diagrams/icons/06-rag.png`
+**Plan:** v3 · **Trạng thái:** ngoài core theo quyết định A1 (2026-11-18, mục 9.2: "có thể bỏ đi cũng được"). Không nằm trong lộ trình core, không phải phê duyệt, không chặn phase nào. Spike S2 (Ollama trên GPU local) **hoãn** vì lý do này. Không có trong bộ hình v3.
 
-> Khác domain face-detect — namespace `rag` riêng, có thể tách repo (open question #4).
+## Nếu làm (sau T4)
 
-## Overview
-RAG hỏi-đáp trên metadata/reports/runbooks, dùng LLM serving **vLLM (GPU)**, vector **Qdrant**, hybrid keyword **Typesense**, guardrails **NeMo**, observability **Langfuse**.
+| Thành phần | Công cụ | Ghi chú |
+|---|---|---|
+| LLM | Ollama hoặc llama.cpp, model nhỏ quantized | chiếm GPU local → không chạy cùng lúc với TRAIN; workflow retrain dọn nó trước |
+| Vector + keyword | Qdrant (hybrid) | một store cho cả hai kiểu tìm |
+| API | FastAPI mỏng (LlamaIndex + FastEmbed), guardrails dạng library | embeddings chạy CPU |
+| Tracing | MLflow 3 tracing | token counts trên trace |
+| Mở rộng | Langfuse, RAGFlow | chỉ khi RAM budget cho phép |
 
-## Namespace `rag` + Tools
+Nguồn index: runbook, README, báo cáo của chính project. Namespace riêng (dự kiến `rag`).
 
-| Tool | Vai trò |
-|---|---|
-| **vLLM** | LLM serving GPU (paged-attention, throughput cao) — Llama/Qwen |
-| **RAGFlow** | RAG orchestrator (chunk/retrieve/generate) |
-| **Qdrant** | vector DB (semantic search, hybrid built-in) |
-| **Typesense** | keyword/faceted search |
-| **NeMo Guardrails** | safety: jailbreak, hallucination, PII check |
-| **Langfuse** | LLM observability (trace, token, cost, eval) |
+## Tiêu chí xong (nếu làm)
 
-## Design
-- **Pipeline:** query → RAGFlow → embed (BGE/MiniLM) → Qdrant (vector) + Typesense (keyword) → context → NeMo Guardrails (input) → vLLM generate → Guardrails (output) → Langfuse trace → response.
-- **Nguồn index:** OpenMetadata (catalog/lineage) + DW reports + runbooks + api docs.
-- **GPU:** vLLM dùng chung GPU node pool với Triton (T3) + Ray (T2) → cần kế hoạch phân bổ.
-- **Governance:** truy cập RAG theo role SSO (chỉ role được phép hỏi data nhạy cảm).
+- [ ] Câu hỏi trong phạm vi trả lời có citation
+- [ ] Câu ngoài phạm vi bị từ chối
+- [ ] Trace có token counts, eval set cố định
 
-## Build Steps
-1. vLLM serving (model + GPU).
-2. Qdrant + Typesense + schema/collections.
-3. Ingest docs (OpenMetadata + DW) → embed → index.
-4. RAGFlow orchestration + NeMo Guardrails.
-5. Langfuse trace.
+## Đã loại (lịch sử)
 
-## Success Criteria
-- [ ] RAG trả lời đúng câu hỏi metadata; retrieval < 300ms
-- [ ] Guardrails chặn jailbreak/PII
-- [ ] Langfuse log trace/cost đầy đủ
-
-## Risks
-- vLLM + RAGFlow + Qdrant + guardrails nặng GPU/RAM → namespace quota rộng.
-- Domain mismatch → cân nhắc tách repo riêng.
+Plan tháng 6/2026 đặt RAG trong core với vLLM GPU, RAGFlow, Typesense, NeMo Guardrails, Langfuse. v3 loại: vLLM không chạy trên GPU local (chỉ còn ở lane từ xa), RAGFlow quá nặng, Typesense thừa vì Qdrant có hybrid search.

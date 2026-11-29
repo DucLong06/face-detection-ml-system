@@ -1,41 +1,41 @@
-# T3 — Model Serving (L3, KServe + Triton GPU)
+# T3 — Serving (KServe Standard, canary bằng HTTPRoute weight)
 
-**Priority:** P1 · **Status:** pending · **Depends:** T2 · **Blocks:** T4 · **Sơ đồ:** `diagrams/icons/04-serving.png`
+**Plan:** v3 · **Thứ tự:** sau T2, trước T4 · **Trạng thái:** chưa bắt đầu (spike S4, S6 đã PASS 2026-11-23) · **Hình:** lane Serving của [`v3-03-drift-retrain-canary.png`](diagrams/v3/v3-03-drift-retrain-canary.png)
 
-## Overview
-Serving production-grade: KServe orchestration + Knative scale-to-zero + Triton/TensorRT (GPU) engine + KEDA autoscale + Flagger canary + Iter8 A/B.
+## Tổng quan
 
-## Namespace `model-serving` + Tools
+Predictor ONNX chạy **CPU** trong **KServe Standard mode** (không scale-to-zero). Hai InferenceService stable / candidate, traffic chia bằng **weight của HTTPRoute** trên Istio Gateway. Mirroring request sang candidate. Mỗi request ghi một feature row ra S3 cho drift (T4).
 
-| Tool | Vai trò |
-|---|---|
-| **KServe** | InferenceService CRD: routing, canary, autoscale, multi-framework |
-| **Knative** | scale-to-zero, request-driven concurrency |
-| **Triton + TensorRT** | inference engine GPU, dynamic batching, INT8, multi-model |
-| **KEDA** | event-driven autoscale (request rate / Kafka lag) |
-| **Flagger** | progressive canary 5→25→50→100%, auto-rollback |
-| **Iter8** | A/B testing + SLO-based experiment |
+## Công cụ + namespace (dự kiến, chốt khi làm)
 
-## Design
-- **KServe + Triton:** KServe lo orchestration, Triton lo engine (GPU, batching). Best practice.
-- **Knative scale-to-zero:** model ít dùng → 0 pod, tiết kiệm GPU.
-- **Online feature:** KServe pull feature từ Feast online (Redis) lúc inference.
-- **Model pull:** từ MLflow registry (S3/Iceberg artifact).
-- **Canary:** Flagger shift traffic theo metric (latency p95, error rate); Iter8 chạy experiment A/B có SLO.
+| Namespace | Công cụ | Vai trò |
+|---|---|---|
+| `kserve` | KServe 0.21 (chart `kserve-crd` + `kserve-resources`), Standard mode, Gateway API | controller InferenceService |
+| `face-detection` | InferenceService stable + candidate (ONNX Runtime, CPU) | predictor |
+| `istio-ingress` | Gateway + HTTPRoute 2 backend có weight | canary, mirroring |
+| `data` | SeaweedFS | feature log Parquet theo giờ; model pull từ registry |
 
-## Build Steps
-1. KServe + Knative + cert-manager (đã có) + KEDA.
-2. Triton model repo trên MinIO/Iceberg (`models/onnx|tensorrt/yolov11`).
-3. InferenceService (predictor: triton, GPU resources, canaryTrafficPercent).
-4. Flagger Canary + metric templates; Iter8 experiment.
-5. KEDA ScaledObject (Prometheus trigger).
+## Bước
 
-## Success Criteria
-- [ ] InferenceService Ready, infer GPU trả bbox; Triton batching ↑ throughput ~3×
-- [ ] Knative scale-to-zero + scale-up đúng
-- [ ] Flagger canary shift + auto-rollback; Iter8 ra quyết định A/B
-- [ ] KServe pull online feature từ Feast
+1. KServe Standard (values chỉ `requests`, ghi đè `limits` mặc định của chart).
+2. InferenceService stable từ `@champion`, candidate từ `@challenger` (storage initializer kéo từ S3).
+3. HTTPRoute canary (weight) + mirroring.
+4. Predictor ghi feature row mỗi request (brightness, blur, size, face count, confidence) → S3 Parquet theo giờ.
+5. Dashboard Grafana theo backend.
 
-## Risks
-- KServe↔Triton↔Knative version compat → pin + test.
-- GPU contention với T2 (train) + T5 (vLLM) → MIG/time-slicing hoặc tách node pool.
+Ghi chú từ spike: S4 đã cho thấy KServe tự tạo HTTPRoute và weight 90/10 chia đúng (270/30 trên 300 request); `rollout restart` trên Deployment của ISVC bị controller hoàn nguyên, muốn pod mới phải đổi spec ISVC. S6: p95 end-to-end 42.4 ms (ONNX Runtime) — ONNX Runtime làm mặc định, OpenVINO tùy chọn.
+
+## Tiêu chí xong
+
+- [ ] Đổi weight thấy trên Grafana
+- [ ] p95 trong pod (qua gateway, CPU request thật) < 60 ms @640
+- [ ] Feature log có trên S3 theo giờ
+
+## Bài tập tùy chọn
+
+- **SERVE-EXT:** KEDA, Flagger (Gateway API), Triton CPU.
+
+## Rủi ro
+
+- Latency trong pod và dưới tải đồng thời chưa đo (spike đo ngoài cluster).
+- JWT ở gateway, NetworkPolicy default-deny với HBONE chưa kiểm.

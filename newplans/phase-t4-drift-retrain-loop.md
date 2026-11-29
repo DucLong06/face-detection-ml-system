@@ -1,54 +1,59 @@
-# T4 — Drift → Retrain → Canary Loop ★ (L3 centerpiece)
+# T4 — Drift → retrain → canary ★ (mốc chính của core)
 
-**Priority:** P0 (differentiator) · **Status:** pending · **Depends:** T1,T2,T3 · **Sơ đồ:** `diagrams/icons/05-drift-loop.png`
+**Plan:** v3 · **Thứ tự:** sau T3, trước T6b · **Trạng thái:** chưa bắt đầu · **Hình:** [`v3-03-drift-retrain-canary.png`](diagrams/v3/v3-03-drift-retrain-canary.png)
 
-## Overview
-Đóng vòng lặp MLOps thật — phần tách "MLOps" khỏi "k8s + model": data drift → detect → auto-retrain → canary → promote/rollback.
+## Tổng quan
 
-## Namespaces + Tools
+Vòng kín tách "MLOps" khỏi "deploy model lên k8s": drift → alert → retrain tự động → canary 5% → **người duyệt** → promote hoặc rollback. Mọi phụ thuộc nằm trong CORE always-on.
 
-| Namespace | Tool | Vai trò |
+## Công cụ + namespace (dự kiến, chốt khi làm)
+
+| Namespace | Công cụ | Vai trò |
 |---|---|---|
-| `ml-monitoring` | **Evidently** | data/prediction drift (KS-test/PSI), export Prometheus |
-| `ml-monitoring` | **Alibi Detect** | outlier + adversarial + advanced drift |
-| `monitoring` | **Prometheus + Thanos** | metrics + alert rule + long-term store |
-| `monitoring` | **Alertmanager** | route alert → webhook |
-| `data-orchestration` | **Argo Events** | webhook → trigger pipeline (event bus) |
-| `ml-platform` | **Kubeflow** retrain pipeline + **MLflow** | retrain + eval + register Staging |
-| `model-serving` | **Flagger** | canary model mới → promote/rollback |
+| `observability` | Evidently 0.7 (CronJob mỗi giờ) | so cửa sổ feature log hiện tại với Gold snapshot → drift score |
+| `observability` | Pushgateway, Prometheus, Alertmanager | nhận score, rule `FaceDriftHigh` (`for: 10m`), route alert |
+| `argo` | Argo Workflows event endpoint + WorkflowEventBinding | alert → khởi động workflow retrain |
+| `argo`, `mlflow`, `face-detection` | workflow retrain, MLflow, KServe | train, eval, canary, promote |
 
-## Design (loop)
+## Vòng lặp
+
 ```
-KServe/Triton predictions
-  → Evidently (drift) + Alibi Detect (outlier) → drift_score → Prometheus
-  → Prometheus alert rule (score>0.5) → Alertmanager → webhook
-  → Argo Events → trigger Kubeflow retrain pipeline
-       fetch Gold (Iceberg, lakeFS pinned) + retrain (Ray) + eval vs baseline (GE)
-       → if F1>baseline: MLflow Staging → KServe canary 5%
-  → Flagger 5→100% (auto-rollback nếu degrade) → promote → loop restart
+predictor -> feature row mỗi request -> S3 Parquet (theo giờ)
+Evidently CronJob: cửa sổ hiện tại vs Gold snapshot -> drift score -> Pushgateway
+PrometheusRule FaceDriftHigh (for: 10m) -> Alertmanager -> Argo Workflows event -> WorkflowEventBinding
+workflow retrain:
+  1 gpu-guard (dọn tenant GPU khác)    2 snapshot (lakeFS commit + Iceberg snapshot)
+  3 train trên GPU -> MLflow           4 eval gate mAP50 vs @champion (dừng nếu kém hơn)
+  5 export ONNX + cosign -> @challenger
+  6 deploy candidate 5% (bot commit HTTPRoute)   7 analyze PromQL error / p95
+  8 approve: bước suspend — người duyệt resume / stop (human gate)
+  9 promote (weight 100, alias @champion) hoặc rollback (revert commit canary)
 ```
-- **Drift scenarios:** image-quality shift, face-count dist, confidence decay, schema change.
-- **Reproducible retrain:** lakeFS pin data version + Iceberg snapshot.
-- **Human-in-loop option:** Kubeflow approval step trước Production (open question #3).
 
-## Build Steps
-1. Evidently CronJob + reference profile (MinIO) + Prometheus exporter.
-2. Alibi Detect detector (outlier/adversarial).
-3. Prometheus alert rule + Alertmanager webhook receiver.
-4. Argo Events Sensor → trigger Kubeflow pipeline API.
-5. Retrain pipeline (T2) + eval gate + MLflow Staging.
-6. KServe canary patch + Flagger analysis; Grafana drift dashboard.
+Reproducibility: mỗi run MLflow mang `git_sha`, `lakefs_commit`, `iceberg_snapshot_id`, image digest. **Drift injector** tiêm ảnh lệch phân phối để lặp lại vòng mà không cần đội gán nhãn.
 
-## Success Criteria
-- [ ] Drop chunk drift → alert < 5 min → retrain auto-trigger
-- [ ] Model mới qua canary, auto-rollback khi degrade
-- [ ] Retrain reproducible (lakeFS + Iceberg snapshot)
-- [ ] Demo video 5-min full loop
+## Bước
 
-## Risks
-- Webhook→Argo Events→Kubeflow fragile → test manual trigger trước.
-- Ground-truth cho drift (open question #2) → giả định manual label.
+1. Evidently CronJob + reference là Gold snapshot.
+2. Pushgateway + PrometheusRule `FaceDriftHigh` + route Alertmanager → event endpoint.
+3. WorkflowEventBinding + workflow retrain 9 bước.
+4. Bước canary: bot commit HTTPRoute weight vào git, Argo CD đồng bộ.
+5. Bước suspend chờ người duyệt (A12).
+6. Drift injector; dashboard drift.
 
-## Reference repos
-- https://github.com/safoinme/MLStack-Kubernetes-Argo-Docker-Git-DVC-MLFlow-KServe
-- https://codingwithtaz.blog/2025/07/27/build-event-driven-ml-pipelines-with-argo-workflows/
+## Tiêu chí xong
+
+- [ ] Drift tiêm vào → alert < 15 phút → retrain → canary 5% → duyệt → promote
+- [ ] Lần chạy thứ 2 rollback đúng
+- [ ] Ghi cycle time của cả vòng
+- [ ] Run retrain có đủ lineage tags
+
+## Bài tập tùy chọn
+
+- Label thật (Label Studio) cho vài ảnh drift — sau T4.
+- **SERVE-EXT:** Flagger thay bước canary viết tay.
+
+## Rủi ro
+
+- Chuỗi alert → event → workflow dễ gãy → thử trigger tay trước.
+- Không có ground truth thật → eval gate dùng tập val cố định của Gold + drift injector.

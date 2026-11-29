@@ -1,45 +1,45 @@
-# T1 — Data Pipeline (L2, best-of-breed lakehouse)
+# T1 — Data lakehouse (Bronze → Silver → Gold, versioned, có gate)
 
-**Priority:** P0 · **Status:** pending · **Blocks:** T2,T4 · **Sơ đồ:** `diagrams/icons/02-data-pipeline.png`
+**Plan:** v3 · **Thứ tự:** sau T0b, trước T2 · **Trạng thái:** chưa bắt đầu (spike S3, S5 đã PASS 2026-11-23) · **Hình:** [`v3-02-data-medallion.png`](diagrams/v3/v3-02-data-medallion.png)
 
-## Overview
-Lakehouse medallion **Bronze→Silver→Gold** trên **Apache Iceberg** + MinIO, versioned bằng **lakeFS**, query bằng **Trino**, lineage/governance bằng **OpenMetadata**. 3 luồng: Batch (WIDER FACE), Stream (Flink), CDC (Debezium).
+## Tổng quan
 
-## Namespaces + Tools
+Medallion trên Apache Iceberg: object lưu ở **SeaweedFS** (S3), version bằng **lakeFS OSS**, catalog Iceberg REST là **Lakekeeper**, transform bằng **PyIceberg + DuckDB** chạy trong **Argo CronWorkflow**, 2 gate **Great Expectations (GX 1.x)**. Nguồn: WIDER FACE. Gold là đầu vào của T2 (training) và reference window của Evidently (T4).
 
-| Namespace | Tool | Vai trò |
+## Công cụ + namespace (dự kiến, chốt khi làm)
+
+| Namespace | Công cụ | Vai trò |
 |---|---|---|
-| `data-ingestion` | **Kafka KRaft (Strimzi operator)** + **Schema Registry** + **Debezium** + **Kafka Connect** | event streaming, schema governance (Avro), CDC từ WAL |
-| `data-streaming` | **Apache Flink** (Flink K8s Operator) | real-time validate, exactly-once |
-| `data-processing` | **Apache Spark** (Spark Operator) | batch ETL Bronze/Silver/Gold |
-| `data-storage` | **MinIO** + **Apache Iceberg** + **lakeFS** + **Trino** + **PostgreSQL** + **Redis** | data lake (S3), table format ACID/time-travel, git-for-data, SQL engine, serving metadata, online cache |
-| `data-quality` | **Great Expectations** | 2 quality gates (Bronze→Silver, Silver→Gold) |
-| `data-orchestration` | **Airflow** (KubernetesExecutor) + **Argo Events** | ETL DAG + event-driven trigger |
-| `data-catalog` | **OpenMetadata** | catalog + column-lineage + **RBAC theo SSO** |
+| `data` | SeaweedFS | object storage S3 |
+| `data` | CloudNativePG | Postgres cho lakeFS, Lakekeeper (và MLflow ở T2) |
+| `data` | lakeFS OSS | branch / commit / diff / merge cho data |
+| `data` | Lakekeeper | Iceberg REST catalog, remote signing S3 |
+| `argo` | Argo Workflows (CronWorkflow) | lịch ingest + transform |
+| (trong job) | PyIceberg, DuckDB, GX | đọc/ghi Iceberg, SQL, gate chất lượng |
 
-## Design
-- **Claim-check:** ảnh→MinIO, metadata event (~500B)→Kafka.
-- **Iceberg lakehouse:** Bronze/Silver/Gold là Iceberg tables trên MinIO → ACID, schema-evolution, time-travel. Catalog: REST catalog/Nessie (open question #5).
-- **lakeFS:** branch/commit data như git → reproducible training set, rollback.
-- **Trino:** federated SQL trên Iceberg → ML đọc Gold; Data Analyst query.
-- **Stream:** Kafka→Flink validate→Redis (online feature).
-- **CDC:** Debezium→Kafka Connect→Kafka→Spark merge→Iceberg.
-- **Governance:** Iceberg + Airflow → ingest lineage vào OpenMetadata tự động; policy theo role.
+## Bước
 
-## Build Steps
-1. Strimzi Kafka + Schema Registry + Debezium/Connect.
-2. MinIO + Iceberg REST catalog + lakeFS.
-3. Spark Operator: Bronze/Silver/Gold jobs ghi Iceberg; GE 2 gates.
-4. Flink Operator: stream validate job.
-5. Trino + PostgreSQL + Redis.
-6. Airflow DAG + Argo Events; OpenMetadata ingestion (Spark/Airflow/Iceberg connectors).
+1. SeaweedFS + CNPG + lakeFS (gọi `setup_lakefs` bằng Job sau khi lên) + Lakekeeper (warehouse S3).
+2. Ingest WIDER FACE vào lakeFS (branch mỗi lần ingest, commit) → bảng Bronze.
+3. Job DuckDB + GX #1 → Silver (chỉ ghi nếu pass); DuckDB + GX #2 → Gold.
+4. CronWorkflow lên lịch 2 job.
+5. Truy vấn time-travel trên Gold bằng DuckDB.
 
-## Success Criteria
-- [ ] Iceberg Gold tables query được qua Trino, time-travel hoạt động
-- [ ] lakeFS commit/branch data thành công
-- [ ] GE 2 gates pass; fail → Argo Events alert
-- [ ] OpenMetadata hiển thị lineage source→Gold + áp policy theo role
+Ghi chú từ spike S3/S5: job cần ra internet (tải dataset) phải loại trừ `.svc`/`.cluster.local` khỏi đường ra ngoài; presign URL của lakeFS trỏ về endpoint nội bộ (client trong cluster thì ổn); Lakekeeper ký request S3 từ xa nên job chỉ cần URI catalog + tên warehouse.
 
-## Risks
-- Iceberg catalog choice (REST/Nessie/Hive) ảnh hưởng compatibility → chốt sớm.
-- OpenMetadata cần ES + MySQL (nặng) → namespace riêng, quota đủ.
+## Tiêu chí xong
+
+- [ ] Gold query được và time-travel về snapshot cũ
+- [ ] Batch hỏng bị chặn ở gate 1, không vào Silver
+- [ ] Mỗi lần ingest có lakeFS commit + Iceberg snapshot id (dùng cho lineage ở T2)
+
+## Bài tập tùy chọn
+
+- **DATA-STREAM:** Strimzi + Debezium + Apicurio + Flink → CDC vào Iceberg.
+- **DATA-GOV:** Airflow 3, Trino, Marquez, rồi OpenMetadata.
+- **DATA-EXT:** cùng transform viết bằng Spark.
+
+## Rủi ro
+
+- Dữ liệu lớn (hàng chục nghìn ảnh), GC của lakeFS, SeaweedFS restart giữa chừng — chưa kiểm ở spike.
+- Ghi đồng thời nhiều job, compaction / expire snapshot — chưa kiểm ở spike.

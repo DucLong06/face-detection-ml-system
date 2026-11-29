@@ -1,50 +1,65 @@
-# T6 — Observability + Security + SSO + Governance
+# T6 — Observability (T6a telemetry core, T6b vận hành)
 
-**Priority:** P1 · **Status:** pending · **Cross-cutting** (feeds T4) · **Sơ đồ:** `diagrams/icons/07-platform-observability.png`
+**Plan:** v3 · **Thứ tự:** T6a ngay sau T0a; T6b là phase cuối của core · **Trạng thái:** T6a đã chuẩn bị trước (render + validate), chưa cài; T6b chưa bắt đầu · **Hình:** lane Observe của [`v3-01-overview-editorial.png`](diagrams/v3/v3-01-overview-editorial.png)
 
-## Overview
-Metrics/logs/traces toàn cluster + SSO RBAC xuyên suốt + data governance. Prometheus/Thanos là backbone cho T4 drift alerts.
+## T6a — Prometheus, OTel Collector, Loki, Jaeger v2, GPU metrics
 
-## Namespaces + Tools
+### Công cụ + namespace
 
-| Namespace | Tool | Vai trò |
+| Namespace | Công cụ | Vai trò |
 |---|---|---|
-| `monitoring` | **Prometheus + Thanos + Grafana + Alertmanager** | metrics HA + long-term + dashboard + alert |
-| `logging` | **ELK** (Elasticsearch + Kibana + Logstash + Filebeat) | log tập trung, full-text search mạnh |
-| `tracing` | **Jaeger + OpenTelemetry Collector** | distributed tracing, OTLP hợp nhất telemetry |
-| `auth` | **Keycloak** (6 roles) | SSO RBAC nguồn gốc |
-| `data-catalog` | **OpenMetadata** policies | data access theo role |
+| `observability` | kube-prometheus-stack (Prometheus 3, Alertmanager, Grafana) | metrics, alert, dashboard |
+| `observability` | Pushgateway | nguồn dạng batch (GPU gauges, drift score ở T4) |
+| `observability` | OpenTelemetry Collector (daemonset) | tail log pod → Loki; nhận OTLP trace → Jaeger |
+| `observability` | Loki (single binary, filesystem) | log |
+| `observability` | Jaeger v2 (Badger) | trace |
+| `observability` | chart `charts/gpu-metrics` | đọc `nvidia-smi`, đẩy gauge lên Pushgateway; không xin GPU nên không phải tenant GPU |
 
-## Design
-- **Telemetry hợp nhất:** OTel Collector nhận metrics/logs/traces (OTLP) → fan-out Prometheus/ELK/Jaeger.
-- **Thanos:** Prometheus HA + long-term (object store) — best-of-breed metrics ở scale.
-- **ELK:** full-text log search (mạnh hơn Loki) — đã chọn.
-- **SSO RBAC 6 roles:** `user` `data-analyst` `data-scientist` `data-engineer` `ml-engineer` `admin` → map sang Kubeflow Profiles + OpenMetadata policies + Grafana/MLflow/Airflow/Kibana qua OIDC.
-- **1 cookie** `*.face-detect.dev` cho mọi UI (OAuth2 Proxy + Istio).
-- **Drift alerts:** Prometheus rule → Alertmanager → webhook (T4) + Slack.
+Repo: `apps/telemetry/` (values), `bootstrap/templates/telemetry.yaml` (profile `telemetry`, mặc định tắt), `monitoring.enabled` trong chart face-detect (ServiceMonitor, PrometheusRule, dashboard).
 
-## RBAC mapping (Keycloak role → quyền)
-| Role | Quyền |
-|---|---|
-| data-analyst | đọc Gold + dashboards + catalog (no PII) |
-| data-scientist | Notebooks + Feast + MLflow + catalog (read features/models) |
-| data-engineer | Airflow + Flink/Spark UI + catalog edit + lineage |
-| ml-engineer | KServe/Triton + Evidently + MLflow + serving metadata |
-| admin | toàn quyền |
-| user | chỉ inference API |
+### Trạng thái thật (đến 2026-11-24)
 
-## Build Steps
-1. kube-prometheus-stack + Thanos (object store).
-2. ELK (ECK operator) + Filebeat DaemonSet.
-3. OTel Collector + Jaeger.
-4. Grafana dashboards: inference, data-pipeline, drift (T4).
-5. Keycloak realm/roles/clients + OAuth2 Proxy mỗi UI; OpenMetadata policies.
+- Đã commit: values 5 chart (`b638d36`), `/metrics` của app (`1beab33`), ServiceMonitor + alert rules + dashboard (`9b598e1`), scan image trong CI (`a88ce89`), chart `gpu-metrics` (`fa083c3`).
+- Đã kiểm: `helm template` + server dry-run; config collector / Jaeger / Loki / Alertmanager pass validator của chính chúng; `promtool test rules` pass; chart `gpu-metrics` chạy thử trong namespace tạm, giá trị khớp `nvidia-smi` trên host, rồi đã xóa namespace tạm.
+- Chưa: cài thật lên cluster (chờ T0a xong); receiver thật cho Alertmanager; Prometheus scrape pod trong namespace ambient; export trace thật.
 
-## Success Criteria
-- [ ] Metrics + logs + traces tập trung, query được; Thanos long-term
-- [ ] Drift dashboard hiển thị model_drift_score
-- [ ] SSO 1 lần login mọi UI; mỗi role thấy đúng phần được phép (Kubeflow Profile + OpenMetadata policy)
+### Tiêu chí xong
 
-## Risks
-- ELK + Thanos + Jaeger nặng → namespace quota rộng (OK vì cluster mạnh).
-- SSO mapping nhiều tool → test từng tool OIDC.
+- [ ] Trace của API thấy trong Jaeger
+- [ ] Log pod thấy trong Loki
+- [ ] Alert test bắn tới receiver
+
+## T6b — backup, restore drill, dashboard, demo endpoint
+
+### Công cụ
+
+| Nơi | Công cụ | Vai trò |
+|---|---|---|
+| cluster → VPS | restic | backup mỗi đêm (Postgres dump, MLflow, key cần thiết); VPS chỉ làm đích backup |
+| `observability` | Grafana | dashboard drift + GPU |
+| (tùy chọn) | Cloudflare Tunnel | chỉ bật khi demo, không mở inbound port; JWT + rate limit ở gateway |
+
+### Bước
+
+1. restic → VPS (A16), lịch hằng đêm.
+2. Restore drill trên cluster trắng (A17): dựng lại từ git + restore dữ liệu.
+3. Dashboard drift / GPU.
+4. Demo endpoint qua Cloudflare Tunnel khi cần.
+
+### Tiêu chí xong
+
+- [ ] Restore trên cluster trắng trả lại lịch sử MLflow
+- [ ] Dashboard drift + GPU dùng được
+
+## Bài tập tùy chọn
+
+- **OBS-EXT:** ECK (log full-text), Thanos sidecar (metrics dài hạn).
+
+## Đã loại (lịch sử)
+
+Plan tháng 6/2026 dùng ELK cho log và Thanos trong core. v3 loại: stack Elasticsearch tốn nhiều GiB always-on, Filebeat/Promtail hết thời; Loki qua OTel Collector đủ cho một node.
+
+## Rủi ro
+
+- Chart Loki OSS nằm ở repo `grafana-community`; chart `grafana/loki` mới là bản Enterprise.
+- ServiceMonitor của app (wave 4) lỗi cho tới khi CRD của kube-prometheus-stack có → Argo CD tự retry, cần xem thật.
