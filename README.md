@@ -89,8 +89,6 @@ manifests, admit, run. Open
 browser to watch a packet travel the pipeline step by step — each tool pulses
 when the packet arrives, like data moving through the system.
 
-![Delivery pipeline](images/diagrams/delivery-pipeline.png)
-
 | Stage | Job | What it does |
 |-------|-----|--------------|
 | Test | `test` | Builds the `test` image target and runs pytest in it with `--network none` |
@@ -126,7 +124,8 @@ server) are passed at bootstrap time from files kept outside git; see
 
 ## Observability
 
-![Observability](images/diagrams/observability.png)
+These pieces sit in the **Observe + drift loop** lane of the
+[architecture overview](#architecture).
 
 - **Metrics.** Prometheus scrapes the API through a ServiceMonitor.
   Batch-style sources (GPU gauges now, drift reports later) push to the
@@ -212,7 +211,7 @@ Variables, profiles and the telemetry prerequisites are documented in
 ├── scripts/
 │   └── bootstrap-cluster.sh
 ├── .github/workflows/ci.yaml
-├── images/diagrams/          # diagrams used in this README (HTML source + PNG)
+├── images/diagrams/          # earlier README diagrams (HTML source + PNG), replaced by newplans/diagrams/v3
 ├── newplans/                 # roadmap documents and design diagrams
 ├── notebooks/                # training notebooks
 └── infrastructure/, Jenkinsfile, custom_images/, monitoring/   # legacy (GKE + Jenkins)
@@ -232,7 +231,7 @@ Variables, profiles and the telemetry prerequisites are documented in
 
 ## Roadmap
 
-![Roadmap](images/diagrams/roadmap.png)
+![Roadmap: nine phases to a closed drift loop](newplans/diagrams/v3/v3-04-roadmap-phases.png)
 
 | Phase | Scope |
 |-------|-------|
