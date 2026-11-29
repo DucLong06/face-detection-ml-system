@@ -1,3 +1,5 @@
+> **LỊCH SỬ — trước plan v3, không còn hiện hành.** Tài liệu này thuộc plan tháng 6/2026 (kind / cluster phần cứng thoải mái, best-of-breed không giới hạn tài nguyên). Plan v3 (single-node k3s local, A1 duyệt 2026-11-18) đã thay thế nó: xem [`plan.md`](plan.md). Giữ lại để tham khảo, không làm theo.
+
 # Implementation Steps — CPU-first, self-install (Helm + GitHub Actions)
 
 > Hướng dẫn **làm theo từng bước** để tự dựng hệ thống. Bắt đầu **CPU-only** (máy bạn chưa có GPU); mỗi tool đánh dấu **[CPU]** / **[GPU opt]**. Mỗi chart có **1 base + 2 values**: `values-cpu.yaml` (mặc định) / `values-gpu.yaml` (bật khi có GPU). Kiến trúc/sơ đồ không đổi giữa 2 profile.

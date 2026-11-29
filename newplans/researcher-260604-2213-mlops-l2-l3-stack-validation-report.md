@@ -1,3 +1,5 @@
+> **LỊCH SỬ — trước plan v3, không còn hiện hành.** Tài liệu này thuộc plan tháng 6/2026 (kind / cluster phần cứng thoải mái, best-of-breed không giới hạn tài nguyên). Plan v3 (single-node k3s local, A1 duyệt 2026-11-18) đã thay thế nó: xem [`plan.md`](plan.md). Giữ lại để tham khảo, không làm theo.
+
 # MLOps L2/L3 Stack Validation for YOLOv11 Face Detection on Kubernetes (kind)
 
 **Research Date:** June 4, 2026 | **Validator:** Technical Analyst | **Context:** Solo learner, portfolio project, local kind cluster (16-32GB RAM)
