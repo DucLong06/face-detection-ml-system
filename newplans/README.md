@@ -1,17 +1,16 @@
-<!-- Architecture review doc — Face Detection MLOps L1→L2→L3+RAG, best-of-breed single cluster. Read top-to-bottom. -->
-# Face-Detect MLOps — Architecture Review (Best-of-Breed, L1 → L2 → L3 + RAG)
+<!-- Architecture review doc — Face Detection MLOps plan v3, 100% local single-node k3s. Read top-to-bottom. -->
+# Face-Detect MLOps — Architecture Review (plan v3, single-node k3s local)
 
-> **Mục đích:** để bạn **đọc & review kiến trúc + chức năng từng tool** trước khi build. Plan chi tiết: [`plan.md`](plan.md).
+> **Mục đích:** đọc & review kiến trúc + chức năng từng công cụ của plan v3. Plan chi tiết, thứ tự phase và tiến độ thật: [`plan.md`](plan.md).
 >
-> **Giả định:** **1 cluster K8s phần cứng thoải mái** (có GPU), chỉ cần **chia namespace chuẩn**. Stack chọn theo **best-of-breed 2026**, không thỏa hiệp tài nguyên.
-> **Trạng thái:** L1 = đã chạy. L2/L3/RAG = thiết kế, chưa deploy. Output đợt này = **plan + sơ đồ để review**.
-> **Lựa chọn đã chốt:** vector DB = **Qdrant** · logs = **ELK** · tracing = **Jaeger** · data versioning = **lakeFS** · + Iceberg/Trino/Feast/Ray/vLLM/Kubeflow-full/Istio-ambient/OpenMetadata/ArgoCD/Vault/Kyverno/Thanos.
+> **Môi trường:** 100% local, **single-node k3s**, một GPU local (một tenant một lúc). Mỗi vai trò dùng công cụ nhẹ nhất mà vẫn trung thực; công cụ nặng chỉ là bài tập `-EXT` tùy chọn.
+> **Trạng thái (đến 2026-11-24):** L1 đã chạy; P0 (spikes) xong; T0a đang làm, exit test chưa đạt; các phase sau chưa bắt đầu. RAG nằm ngoài core (bài tập RAG-EXT).
 
 ---
 
 ## 0. Sơ đồ hiện hành — bộ v3 editorial (27/11)
 
-5 hình dưới đây là **thiết kế hiện hành**. Ảnh **PNG là deliverable chính**; các hình cũ hơn nằm ở mục [Bộ cũ (legacy, 18/11)](#bộ-cũ-legacy-1811), không còn dùng.
+5 hình dưới đây là **thiết kế hiện hành**, tất cả là **PNG tĩnh**; các hình cũ hơn nằm ở mục [Bộ cũ (legacy, 18/11)](#bộ-cũ-legacy-1811), không còn dùng.
 
 **Style chung của cả 5 hình** (theo feedback của Long, chi tiết ở [`diagram-drawing-guide.md`](diagram-drawing-guide.md) mục *Editorial style*):
 
@@ -21,7 +20,7 @@
 - Không mũi tên cắt qua chữ: mọi nhãn có nền giấy che đường kẻ; tên và caption không chồng nhau.
 - Font Geist / Geist Mono / Instrument Serif, nền giấy `#f5f5f5`, legend strip ở cuối hình (trừ delivery flow, chỉ có một loại mũi tên chính).
 
-> **Lưu ý phạm vi:** bộ hình v3 vẽ theo **plan v3 (single-node k3s, stack tinh gọn)**: SeaweedFS + lakeFS + Lakekeeper + DuckDB cho data, MLflow 3 + Argo Workflows cho train, KServe + HTTPRoute weight cho canary, Evidently + Prometheus cho drift. Các bảng tool ở mục 0.1 và 2–6 bên dưới mô tả **kiến trúc tham chiếu best-of-breed** (Kafka, Trino, Kubeflow, Flagger, Alibi Detect…), giữ nguyên làm tài liệu kiến trúc.
+> **Phạm vi:** bộ hình và mọi bảng trong file này theo **plan v3**: SeaweedFS + lakeFS + Lakekeeper + DuckDB cho data, MLflow 3 + Argo Workflows cho train, KServe + HTTPRoute weight cho canary, Evidently + Prometheus cho drift. Các lựa chọn của plan cũ (tháng 6/2026) chỉ còn ở mục [9. Đã loại](#9-đã-loại-lịch-sử-plan-tháng-62026).
 
 ### 0.1 Tổng quan hệ thống — ai làm gì, role nào mở cửa nào
 
@@ -29,14 +28,12 @@
 
 Bố cục: 5 lane dọc — **Delivery CI/CD** nằm **ngoài** cluster (bên trái), 4 lane còn lại nằm trong khung đứt nét **single-node k3s cluster (Istio ambient mTLS)**: **Data lakehouse (T1)** · **Train (T2, GPU)** · **Serving (T3, CPU)** · **Observe + drift loop (T4)** (lane nhấn màu cam). Hàng persona ở trên cùng, mỗi người có role chip và mũi tên hành động đi thẳng vào điểm vào của mình (`OPEN PR`, `SCHEDULE INGEST`, `LAUNCH TRAINING`, `POST IMAGE`, `VIEW DASHBOARDS`, `APPROVE PROMOTE`). Thanh **Argo Workflows** ngang dưới các lane cho thấy nó điều phối mọi job: CronWorkflow data, train / retrain, các bước canary và bước suspend chờ người duyệt. Đáy hình: Argo CD + Kyverno + sealed-secrets, OTel → Loki / Jaeger, Tailscale + VPS backup cho admin, rồi bảng **KEYCLOAK ROLES** (6 role).
 
-> Bản HTML có animation packet (source render) — mở trực tiếp nếu cần: [`v3-01-overview-editorial.html`](diagrams/v3/v3-01-overview-editorial.html).
-
-| Level | Trả lời câu hỏi | Best-of-breed |
-|---|---|---|
-| **L1** (done) | "Phục vụ model?" | FastAPI+YOLOv11, Jenkins, Prometheus/Grafana/ELK/Jaeger |
-| **L2** (data) | "Data sạch, versioned, governed?" | Kafka(Strimzi)·Flink·Spark·**Iceberg lakehouse**·**lakeFS**·**Trino**·Great Expectations·Airflow·**OpenMetadata** |
-| **L3** (platform) | "Train tự động + serve production?" | **Kubeflow**·Katib·MLflow·**Feast**·**Ray** / KServe·Triton·KEDA·Flagger·Iter8 / **Evidently+Alibi Detect drift loop** |
-| **L3+RAG** (4B) | "Hỏi-đáp ngôn ngữ tự nhiên?" | **vLLM**·RAGFlow·**Qdrant**·Typesense·**NeMo Guardrails**·Langfuse |
+| Level | Trả lời câu hỏi | Plan v3 (core) | Bài tập `-EXT` tùy chọn |
+|---|---|---|---|
+| **L1** (done) | "Phục vụ model?" | FastAPI + YOLOv11n trên CPU, image non-root, CI GitHub Actions, chart Helm + HTTPRoute | — |
+| **L2** (data) | "Data sạch, versioned, có gate?" | SeaweedFS · lakeFS OSS · Lakekeeper (Iceberg REST) · PyIceberg + DuckDB · GX 1.x · Argo CronWorkflow | DATA-STREAM, DATA-GOV, DATA-EXT |
+| **L3** (platform) | "Train tự động + serve + vòng drift?" | MLflow 3 (aliases) · Argo Workflows + Optuna · ONNX + cosign / KServe Standard + HTTPRoute weight / Evidently + Prometheus + WorkflowEventBinding + human gate | TRAIN-EXT, SERVE-EXT |
+| RAG | "Hỏi-đáp ngôn ngữ tự nhiên?" | **không thuộc core** | RAG-EXT (Ollama/llama.cpp, Qdrant, RAG API mỏng) |
 
 **Điểm nhấn:** vòng lặp **Drift → Retrain → Canary** (T4) — thứ tách MLOps thật khỏi "deploy model lên k8s".
 
@@ -54,11 +51,9 @@ Ba lane: **Serving · KServe CPU** (trái), **Drift detection · hourly CronJob*
 
 ### 0.4 Delivery flow — từ push code tới workload đã ký
 
-![Push to production: a packet travels the pipeline](diagrams/v3/v3-05-delivery-flow.png)
+![Push to production: build, scan, sign, admit](diagrams/v3/v3-05-delivery-flow.png)
 
 Một trục dọc: Engineers → `OPEN PR` GitHub → `RUN CI` GitHub Actions → `SCAN IMAGE` Grype → `PUSH IF CLEAN` GHCR → `SIGN DIGEST` cosign → `PULL MANIFESTS` Argo CD → `APPLY MANIFESTS` Kyverno CEL → `ADMIT SIGNED ONLY` K3s workloads. Nhánh đứt nét bên phải: GHCR `PULL IMAGES` vào cluster, tới bước admission thì `VERIFY SIGNATURE`. Khung đứt nét = single-node k3s cluster (từ Argo CD trở xuống).
-
-> Bản HTML có animation packet (source render) — mở trực tiếp nếu cần: [`v3-05-delivery-flow.html`](diagrams/v3/v3-05-delivery-flow.html).
 
 ### 0.5 Roadmap — 9 phase tới vòng drift khép kín
 
@@ -83,195 +78,183 @@ D=docs/reviews/readme-diagrams
 python3 $D/v3_02_medallion.py <diagram-design-skill-dir> $D/icons $D/out newplans/diagrams/v3
 ```
 
-`docs/` không được commit (pre-commit hook giữ nó ở local), nên các generator chỉ có trên máy này. PNG của hai hình có animation (v3-01, v3-05) được chụp từ bản HTML đã bỏ thẻ `<animate>`, để không có packet / vòng pulse nào bị đóng băng giữa chừng trong ảnh tĩnh.
+`docs/` không được commit (pre-commit hook giữ nó ở local), nên các generator chỉ có trên máy này. v3-01 và v3-05 render ra file HTML trung gian (`v3-01-overview-editorial.html`, `v3-05-delivery-flow.html` trong `diagrams/v3/`) rồi chụp thành PNG; hai file HTML đó chỉ là source render, tài liệu dùng PNG.
 
 ---
 
-## 2. Chia namespace chuẩn + Governance
+## 2. Namespace + baseline
 
-**~20 namespace, mỗi cái = 1 domain** (platform·data·ml·rag·observability). **Governance baseline ép bằng Kyverno cho MỌI namespace:** ResourceQuota+LimitRange · NetworkPolicy default-deny · Istio mTLS STRICT · AuthorizationPolicy allow-list · scoped RBAC+ServiceAccount · PodDisruptionBudget · labels `team/tier/cost/data-class` · PriorityClass.
+Một node, ít namespace, mỗi namespace một domain. Đang có thật: `argocd`, `cert-manager`, `istio-system`, `istio-ingress`, `face-detection`, `observability` (profile telemetry). Dự kiến cho các phase sau (chốt khi làm): `kyverno`, `keycloak` (profile SEC), `data`, `argo`, `mlflow`, `kserve`. Danh sách chi tiết theo phase: các file `phase-t*.md`.
+
+**Baseline (T0b, ép bằng Kyverno CEL):** chỉ nhận image đã ký (cosign keyless, `ImageValidatingPolicy`) · Istio mTLS STRICT · NetworkPolicy default-deny có chừa HBONE · ServiceAccount riêng, không cluster-admin · workload chỉ đặt `requests`.
 
 ---
 
 ## 3. Nguyên tắc thiết kế
 
-1. **1 tool / vai trò** — best-of-breed nhưng coherent (không 3 vector DB, không 2 mesh). Phần cứng giải quyết RAM, **không** giải quyết phức tạp vận hành.
-2. **Namespace = ranh giới** — isolation + quota + netpol + mTLS + RBAC per namespace.
-3. **GitOps tất cả** — ArgoCD app-of-apps; Kyverno ép chuẩn; Vault giữ secret.
-4. **Lakehouse mở** — Iceberg (ACID/time-travel) + lakeFS (git-for-data) + Trino (SQL) → reproducible + governed.
-5. **Tách orchestrator** — Airflow (data ETL) vs Kubeflow (ML training).
-6. **SSO 1 nguồn** — Keycloak → mọi UI/tool qua OIDC, 6 role.
+1. **Công cụ nhẹ nhất mà trung thực** cho mỗi vai trò; công cụ nặng là bài tập `-EXT` bật/tắt bằng profile flag, không bao giờ là phụ thuộc của core.
+2. **Vòng T4 chạy end-to-end** với desktop vẫn dùng được; mọi phụ thuộc của nó nằm trong CORE always-on.
+3. **GitOps tất cả:** Argo CD app-of-apps pull từ git; sau bootstrap không `kubectl apply` tay.
+4. **Lakehouse mở:** Iceberg (Lakekeeper) + lakeFS → mỗi run train ghim được đúng phiên bản data.
+5. **Một orchestrator:** Argo Workflows cho cả job data (CronWorkflow) lẫn train / retrain.
+6. **Không inbound mặc định:** admin qua Tailscale; demo qua Cloudflare Tunnel tạm thời.
 
 ---
 
-## 3b. Compute: CPU vs GPU — 2 profile (máy bạn hiện chưa có GPU)
+## 3b. Compute: CPU vs GPU
 
-> **Kết luận quan trọng:** kiến trúc / tool list / namespace **KHÔNG đổi** giữa CPU và GPU. Chỉ **4 component** đổi *backend*, switch bằng **Helm values** (1 bộ manifest, 2 values). → bắt đầu **CPU-only ngay** trên máy bạn, bật GPU sau khi có node GPU mà không phải dựng lại.
-
-### Chỉ 4 chỗ phụ thuộc GPU
-
-| Thành phần | GPU (khi có) | CPU-only (bắt đầu ngay) | Ảnh hưởng |
-|---|---|---|---|
-| **Inference engine** (serving) | Triton + **TensorRT INT8** | Triton/KServe **ONNX Runtime CPU** (hoặc giữ FastAPI L1) | CPU chậm hơn ~5–10× nhưng chạy tốt (YOLOv11 ~100ms/ảnh CPU đã OK ở L1) |
-| **Model optimize** | TensorRT INT8 (GPU-only) | **ONNX Runtime / OpenVINO** graph-opt (CPU) | Bỏ INT8 GPU; mAP giữ nguyên, chỉ kém tốc độ |
-| **Training / retrain** | Ray + GPU (nhanh) | Ray/Kubeflow **CPU** | CPU train YOLOv11 chậm (~1h+/epoch) → demo dùng ít epoch / dataset nhỏ / fine-tune |
-| **LLM serving (RAG)** | **vLLM** (GPU, throughput cao) | **Ollama / llama.cpp** (CPU, model GGUF nhỏ: TinyLlama, Qwen2.5-0.5B) | CPU chạy được model nhỏ, chậm hơn — đủ cho demo RAG |
-
-### ~40 tool còn lại = CPU 100% (không cần GPU)
-Kafka · Schema Registry · Debezium · Kafka Connect · Spark · Flink · MinIO · Iceberg · lakeFS · Trino · PostgreSQL · Redis · Great Expectations · Airflow · Argo · OpenMetadata · KServe (control-plane) · MLflow · Feast · Katib (orchestration) · Kubeflow · KEDA · Flagger · Iter8 · Evidently · Alibi Detect · Prometheus · Thanos · Grafana · Alertmanager · Qdrant · Typesense · Langfuse · RAGFlow · NeMo Guardrails · embedding (BGE/MiniLM) · Istio · Keycloak · OAuth2 Proxy · ArgoCD · Vault · Kyverno · cert-manager · ELK · Jaeger · OTel.
-
-### 2 profile dùng chung 1 bộ manifest
-- **`values-cpu.yaml` (máy bạn — bắt đầu ngay):** Triton ONNX-CPU (hoặc FastAPI L1) · export ONNX/OpenVINO · train CPU ít epoch · RAG = Ollama. → **học & chạy được TOÀN BỘ vòng lặp MLOps**, chỉ chậm ở infer/train/LLM.
-- **`values-gpu.yaml` (khi có GPU / GKE GPU pool):** bật Triton TensorRT · vLLM · Ray GPU · MIG/Kueue. Chỉ đổi values, **không đổi chart/kiến trúc**.
+| Thành phần | Chạy ở đâu | Ghi chú |
+|---|---|---|
+| Serving (predictor) | **CPU** — ONNX Runtime mặc định, OpenVINO tùy chọn | spike S6: p95 end-to-end 42.4 ms (ONNX Runtime) @640, mục tiêu < 60 ms |
+| Training / retrain | **GPU local**, một tenant một lúc, PyTorch pin cứng | spike S1 PASS; bước `gpu-guard` dọn tenant GPU khác trước khi train |
+| Drift, embeddings | CPU | — |
+| GPU metrics | pod đọc `nvidia-smi`, không xin GPU | không phải tenant GPU |
+| LLM | chỉ trong RAG-EXT: Ollama / llama.cpp trên GPU local | không chạy cùng TRAIN |
+| Engine GPU nặng, train lớn | **lane thủ công**: Remote GPU workstation, Colab | bàn giao `handoff/<ngày>-<job>/` → import vào MLflow; không phụ thuộc online |
 
 > Trong hình v3: GPU chỉ xuất hiện ở lane **Train (T2 · GPU)** của overview và bước `gpu-guard` của retrain workflow; serving vẽ là **CPU**.
 
 ---
 
-## 4. Chi tiết từng phần (bảng tool theo zone)
+## 4. Chi tiết từng phần (bảng công cụ theo phase)
 
-> Bảng tool của **kiến trúc tham chiếu best-of-breed**. Hình vẽ hiện hành cho T1 / T4 / delivery là bộ v3 ở mục 0; các hình drill-down cũ theo zone nằm ở [Bộ cũ (legacy, 18/11)](#bộ-cũ-legacy-1811).
+### T1 — Data lakehouse (L2)
+Hình: [0.2 Data medallion](#02-data-medallion-t1--bronze--silver--gold-versioned-và-có-gate) · plan: [`phase-t1-data-pipeline.md`](phase-t1-data-pipeline.md)
 
-### T1 — Data Pipeline (L2)
-Hình hiện hành: [0.2 Data medallion](#02-data-medallion-t1--bronze--silver--gold-versioned-và-có-gate).
-
-| Tool | Chức năng |
+| Công cụ | Chức năng |
 |---|---|
-| **Kafka KRaft (Strimzi)** + Schema Registry + Debezium + Kafka Connect | event streaming, schema Avro, CDC từ WAL |
-| **Flink** | stream validate real-time, exactly-once |
-| **Spark** | batch ETL Bronze→Silver→Gold |
-| **MinIO + Apache Iceberg** | data lake S3 + table format ACID/time-travel/schema-evolution |
-| **lakeFS** | git-for-data: branch/commit/rollback → reproducible training set |
-| **Trino** | federated SQL trên Iceberg |
-| **PostgreSQL / Redis** | serving metadata / online cache |
-| **Great Expectations** | 2 quality gates |
-| **Airflow + Argo Events** | ETL DAG + event-driven |
-| **OpenMetadata** | catalog + column-lineage + **RBAC theo SSO** |
+| **SeaweedFS** | object storage S3 |
+| **lakeFS OSS** | git-for-data: branch / commit / merge → training set tái lập được |
+| **Lakekeeper** | Iceberg REST catalog (remote signing S3) |
+| **PyIceberg + DuckDB** | transform Bronze → Silver → Gold, SQL time-travel |
+| **Great Expectations (GX 1.x)** | 2 gate chất lượng |
+| **CloudNativePG** | Postgres cho lakeFS, Lakekeeper, MLflow |
+| **Argo CronWorkflow** | lịch ingest + transform |
 
-### T2 — ML Platform (L3)
+### T2 — ML platform (L3)
+Plan: [`phase-t2-ml-platform.md`](phase-t2-ml-platform.md)
 
-| Tool | Chức năng |
+| Công cụ | Chức năng |
 |---|---|
-| **Kubeflow** (Pipelines/Notebooks/Katib/Profiles) | training DAG + explore + HPO + multi-user theo role SSO |
-| **Ray / KubeRay** | distributed train/tuning ở scale (GPU) |
-| **MLflow** | experiment tracking + model registry (stage) |
-| **Feast** | feature store: offline (Iceberg/Trino) + online (Redis), consistency train/serve |
-| **ONNX / TensorRT** | export tối ưu (INT8 GPU) |
+| **MLflow 3** | tracking + registry với alias `@champion` / `@challenger` |
+| **Argo Workflows + Optuna** | train workflow + HPO trên GPU local |
+| **ONNX + cosign** | export model, ký artefact |
 
 ### T3 — Serving (L3)
+Plan: [`phase-t3-serving.md`](phase-t3-serving.md)
 
-| Tool | Chức năng |
+| Công cụ | Chức năng |
 |---|---|
-| **KServe** | InferenceService: routing, canary, autoscale |
-| **Knative** | scale-to-zero |
-| **Triton + TensorRT** | inference engine GPU, dynamic batching |
-| **KEDA** | event-driven autoscale |
-| **Flagger** | progressive canary + auto-rollback |
-| **Iter8** | A/B + SLO experiment |
+| **KServe (Standard mode)** | InferenceService stable / candidate trên CPU |
+| **Istio Gateway + HTTPRoute** | canary bằng weight, mirroring |
+| **Feature log → S3** | mỗi request một feature row cho drift |
 
-### T4 — Drift → Retrain → Canary Loop ★ (centerpiece)
-Hình hiện hành: [0.3 Drift → retrain → canary](#03-drift--retrain--canary-t4--vòng-kín-người-duyệt-promote) · *có human-approval gate + lakeFS/Iceberg snapshot reproducible*
+### T4 — Drift → retrain → canary ★
+Hình: [0.3 Drift → retrain → canary](#03-drift--retrain--canary-t4--vòng-kín-người-duyệt-promote) · plan: [`phase-t4-drift-retrain-loop.md`](phase-t4-drift-retrain-loop.md)
 
-| Tool | Chức năng |
+| Công cụ | Chức năng |
 |---|---|
-| **Evidently** | data/prediction drift (KS-test/PSI) |
-| **Alibi Detect** | outlier + adversarial detection |
-| **Prometheus + Thanos** | metrics + alert + long-term |
-| **Alertmanager + Argo Events** | alert → webhook → trigger pipeline |
-| **Kubeflow + MLflow** | retrain + eval + Staging |
-| **Flagger** | canary promote/rollback |
+| **Evidently** | drift của cửa sổ feature hiện tại so với Gold snapshot |
+| **Pushgateway + Prometheus + Alertmanager** | nhận drift score, rule `FaceDriftHigh`, route alert |
+| **Argo Workflows event endpoint + WorkflowEventBinding** | alert → khởi động retrain |
+| **Workflow retrain** | gpu-guard → snapshot → train → eval gate → ONNX + cosign → canary 5% → analyze → **suspend chờ người duyệt** → promote / rollback |
 
-**Vòng lặp:** predictions → Evidently/Alibi → Prometheus alert → Argo Events → Kubeflow retrain (Ray, data pin bằng lakeFS+Iceberg) → MLflow Staging → Flagger canary → promote/rollback → restart.
+### RAG-EXT (tùy chọn, không thuộc core)
+Plan: [`phase-t5-rag-llm.md`](phase-t5-rag-llm.md). Không có trong bộ hình v3.
 
-### T5 — RAG / LLM (L3 · 4B)
-Chưa làm; không có trong bộ hình v3. Bảng giữ lại làm tài liệu kiến trúc.
+### T0 — Platform (GitOps · mesh · policy · SSO) và T6 — Observability
+Trong hình v3: đáy overview và toàn bộ hình delivery flow · plan: [`phase-t0-platform-foundation.md`](phase-t0-platform-foundation.md), [`phase-t6-observability-security.md`](phase-t6-observability-security.md)
 
-| Tool | Chức năng |
+| Công cụ | Chức năng |
 |---|---|
-| **vLLM** | LLM serving GPU (paged-attention, throughput cao) |
-| **RAGFlow** | orchestrator chunk/retrieve/generate |
-| **Qdrant** | vector DB (hybrid search) |
-| **Typesense** | keyword/faceted search |
-| **NeMo Guardrails** | jailbreak/hallucination/PII guard |
-| **Langfuse** | LLM observability (trace/cost/eval) |
-
-### T0 — Platform (GitOps · SSO · Mesh · Policy) và T6 — Observability (metrics · logs · traces)
-Trong hình v3: đáy overview (Argo CD, Kyverno CEL, sealed-secrets, OTel Collector, Loki, Jaeger v2) và toàn bộ hình delivery flow.
-
-| Tool | Chức năng |
-|---|---|
-| **Istio ambient** | mesh sidecar-less, mTLS STRICT, gateway |
-| **Keycloak + OAuth2 Proxy** | SSO OIDC, 6 role, 1 cookie `*.face-detect.dev` |
-| **ArgoCD / Kyverno / Vault + ESO / cert-manager** | GitOps / policy / secrets / TLS |
-| **Prometheus + Thanos + Grafana** | metrics HA + long-term + dashboard |
-| **ELK** (ES+Kibana+Logstash+Filebeat) | log full-text search |
-| **Jaeger + OTel Collector** | tracing + telemetry hợp nhất |
+| **Istio ambient + Gateway API** | mesh không sidecar, mTLS, gateway `ClusterIP` |
+| **Argo CD** | GitOps app-of-apps, profile flags |
+| **Kyverno (CEL)** | policy admission, chỉ nhận image đã ký |
+| **sealed-secrets / cert-manager** | secret trong git / cert |
+| **Keycloak** (profile SEC) | SSO OIDC, 6 role |
+| **Prometheus + Alertmanager + Grafana + Pushgateway** | metrics, alert, dashboard |
+| **OTel Collector + Loki + Jaeger v2** | log + trace |
+| **restic → VPS** | backup + restore drill (T6b) |
 
 ---
 
-## 4b. Ghi chú vận hành (ops — quyết định 260612)
+## 4b. Ghi chú vận hành
 
-> Quyết định từ review 260612 (CI/CD + security red-team + RAM reality-check — report `brainstorm-review-260612-1453-cicd-security-redteam-plan-review-report.md`, không nằm trong repo). Đây là quyết định vận hành / triển khai, không đổi tool / namespace / data-flow. Hình ops gốc (Mermaid) nằm ở bộ legacy.
+### Ops-1 — RAM budget và bật/tắt nhóm
 
-### Ops-1 — Resource Budget & On/Off + Node Topology
+CORE always-on khoảng 10 GiB. **Desk mode** (IDE/browser mở): CORE + các nhóm ≤ 8 GiB. **Lab mode** (đóng app): CORE + các nhóm ≤ 14 GiB. Không bao giờ hai tenant GPU cùng lúc. Bật nhóm bằng profile flag trong git, Argo CD prune khi tắt.
 
-> **Quy tắc vàng:** ALWAYS-ON (~12-20GB, node nhỏ ổn định) + tối đa **1 nhóm ON-DEMAND** tại một thời điểm (TRAIN ~16-30GB trên node-dev 40GB burst · DATA-HEAVY ~25-40GB · RAG ~10-18GB). Không bao giờ 3 nhóm cùng lúc — full 50-tool ~200GB+ > hardware ~80-120GB.
+### Ops-2 — Ranh giới phơi bày
 
-### Ops-2 — Security Exposure Boundary (public vs private)
+Không có endpoint public mặc định. Gateway là `ClusterIP`. Mọi UI admin (Argo CD, Grafana, MLflow, Keycloak) chỉ qua Tailscale. Khi demo: Cloudflare Tunnel tới `/detect` (không mở inbound port; JWT + rate limit ở gateway). VPS chỉ làm đích restic backup.
 
-> **CHỈ** serving + Keycloak ra public ingress (kèm gate F2/F3). Mọi admin UI (ArgoCD/Kubeflow/Grafana/Kibana/MLflow/OpenMetadata) → VPN/Tailscale. Baseline Kyverno: default-deny + mTLS STRICT + etcd encryption + model phải sign.
+### Ops-3 — CI/CD GitOps round-trip
+Hình: [0.4 Delivery flow](#04-delivery-flow--từ-push-code-tới-workload-đã-ký).
 
-### Ops-3 — CI/CD GitOps round-trip (monorepo · GitHub-hosted runner · ArgoCD pull)
-Hình hiện hành: [0.4 Delivery flow](#04-delivery-flow--từ-push-code-tới-workload-đã-ký).
+Repo public → GitHub Actions (action pin SHA) → test trong image + Grype scan + helm lint → trên `main`: GHCR + SBOM/provenance + cosign keyless → Argo CD **pull** (outbound-only) → Kyverno verify chữ ký → workload. Không có cổng inbound nào cho CI/CD.
 
-> Repo public → runner cloud free → Trivy + cosign → GHCR → bot bump tag (path-filter + `[skip ci]` chống loop) → ArgoCD **pull** (outbound-only) → Kyverno verify signature → deploy. **Không 1 cổng inbound nào cho CI/CD.**
-
-### Ops-4 — Day-by-Day Roadmap (critical path vs độc lập + nhóm RAM)
-Hình hiện hành: [0.5 Roadmap](#05-roadmap--9-phase-tới-vòng-drift-khép-kín).
-
-> 🟢 độc lập (D1/D2/D3/RAG) · 🔴 critical path · 🟡 gần độc lập · 🟣 milestone (D4 L1-GitOps, D13-14 drift loop). Lịch chi tiết + test case từng ngày: [`plans/260611-.../day-by-day-setup-schedule.md`](../plans/260611-0000-monorepo-gitops-implementation/day-by-day-setup-schedule.md).
+### Ops-4 — Lộ trình
+Hình: [0.5 Roadmap](#05-roadmap--9-phase-tới-vòng-drift-khép-kín). Thứ tự phase, exit test và tiến độ thật: [`plan.md`](plan.md).
 
 ---
 
-## 5. SSO + RBAC theo role (xuyên suốt)
+## 5. SSO + RBAC theo role
 
-1 IdP **Keycloak** → mọi tool nhận role qua OIDC. Trong bộ hình v3, mỗi role là **role chip** dưới persona tương ứng và có bảng **KEYCLOAK ROLES** ở cuối hình:
+1 IdP **Keycloak** (profile SEC, bật từ T0b) → công cụ nhận role qua OIDC. Trong bộ hình v3, mỗi role là **role chip** dưới persona tương ứng và có bảng **KEYCLOAK ROLES** ở cuối hình:
 
-| Role | Quyền (Kubeflow Profile + OpenMetadata policy + Grafana/MLflow/Airflow/Kibana) |
+| Role | Mở được gì |
 |---|---|
-| `data-analyst` | đọc Gold + dashboards + catalog (no PII) |
-| `data-scientist` | Notebooks + Feast + MLflow + read features/models |
-| `data-engineer` | Airflow + Flink/Spark UI + catalog edit + lineage |
-| `ml-engineer` | KServe/Triton + Evidently + MLflow + serving metadata |
-| `admin` | toàn quyền |
-| `user` | chỉ inference API |
+| `user` | chỉ inference API (`POST /detect` qua gateway) |
+| `data-analyst` | đọc bảng Gold, dashboard Grafana |
+| `data-engineer` | job ingest + medallion, version lakeFS, catalog Iceberg |
+| `data-scientist` | chạy training, Optuna trials, run MLflow, đọc Gold |
+| `ml-engineer` | KServe serving, Evidently, MLflow; duyệt promote / rollback |
+| `admin` | mọi thứ, chỉ qua Tailscale (Argo CD, Keycloak, policy) |
 
 ---
 
 ## 6. Hai kịch bản end-to-end
 
-**A. Inference online:** `User → Istio gateway(mTLS) → KServe → Triton(GPU) → response`; song song `→ Prometheus/ELK/Jaeger`, `→ Evidently`.
+**A. Inference online:** `client → Istio gateway (ClusterIP) → HTTPRoute (weight stable/candidate) → KServe predictor ONNX trên CPU → JSON boxes`; song song: metrics → Prometheus, log → Loki, trace → Jaeger, feature row → S3.
 
-**B. Closed loop:** `drift → Prometheus alert → Argo Events → Kubeflow retrain → MLflow Staging → Flagger canary 5% → promote 100% / rollback`.
+**B. Vòng kín:** `drift tiêm vào → Evidently → Pushgateway → FaceDriftHigh → Alertmanager → WorkflowEventBinding → retrain (GPU local) → eval gate → @challenger → canary 5% → người duyệt → promote 100% / rollback`.
 
 ---
 
-## 7. Câu hỏi mở (cần bạn quyết khi review)
+## 7. Câu hỏi còn mở
 
-1. **GPU node pool**: bao nhiêu GPU? 3 nơi dùng — Ray (train), Triton (serve), vLLM (RAG). MIG/time-slicing hay tách pool?
-2. **Ground-truth** cho drift loop: manual label / active learning?
-3. **MLflow Staging→Production**: auto theo threshold hay human-approval (Kubeflow approval)?
-4. **RAG**: deploy thật hay giữ design? Tách repo riêng?
-5. **Iceberg catalog**: REST catalog / Nessie / Hive Metastore?
+1. Label thật (Label Studio) cho vài ảnh drift — tùy chọn, sau T4.
+2. Giữ hay bỏ `docs/journals/` đang được track (liên quan sửa `.gitignore`).
 
 ---
 
 ## 8. Tài liệu liên quan
-- **▶ Step-by-step để tự build (Helm + GitHub Actions, CPU-first):** [`implementation-steps.md`](implementation-steps.md)
-- Master plan + 7 phase: [`plan.md`](plan.md)
-- Research validation 2026: [`researcher-260604-2213-mlops-l2-l3-stack-validation-report.md`](researcher-260604-2213-mlops-l2-l3-stack-validation-report.md)
+- Plan v3 + thứ tự phase + tiến độ: [`plan.md`](plan.md)
+- Từng phase: [`phase-t0-platform-foundation.md`](phase-t0-platform-foundation.md) · [`phase-t1-data-pipeline.md`](phase-t1-data-pipeline.md) · [`phase-t2-ml-platform.md`](phase-t2-ml-platform.md) · [`phase-t3-serving.md`](phase-t3-serving.md) · [`phase-t4-drift-retrain-loop.md`](phase-t4-drift-retrain-loop.md) · [`phase-t5-rag-llm.md`](phase-t5-rag-llm.md) (RAG-EXT) · [`phase-t6-observability-security.md`](phase-t6-observability-security.md)
 - Quy tắc vẽ (gồm mục *Editorial style*): [`diagram-drawing-guide.md`](diagram-drawing-guide.md)
-- Sơ đồ hiện hành: [`diagrams/v3/`](diagrams/v3/) (5 hình ở mục 0)
+- Sơ đồ hiện hành: [`diagrams/v3/`](diagrams/v3/) (5 hình PNG ở mục 0)
+- Lịch sử (plan tháng 6/2026, không còn hiện hành): [`implementation-steps.md`](implementation-steps.md), [`researcher-260604-2213-mlops-l2-l3-stack-validation-report.md`](researcher-260604-2213-mlops-l2-l3-stack-validation-report.md)
+
+---
+
+## 9. Đã loại (lịch sử, plan tháng 6/2026)
+
+Plan cũ giả định "1 cluster phần cứng thoải mái" và chọn best-of-breed không giới hạn tài nguyên. Plan v3 (A1, 2026-11-18) **đã loại** các lựa chọn dưới đây; chúng chỉ còn ở đây để giải thích, hoặc thành bài tập `-EXT`:
+
+| Cũ (đã loại) | Thay bằng ở v3 | Lý do |
+|---|---|---|
+| Kubeflow full (Pipelines, Notebooks, Katib, Profiles) | Argo Workflows; KFP/Katib/KubeRay thành TRAIN-EXT | vượt RAM budget; KFP vốn compile ra Argo |
+| KServe + Knative | KServe Standard mode | không cần scale-to-zero, tiết kiệm ~1 GiB |
+| Flagger, Iter8 | canary bằng HTTPRoute weight + human gate; Flagger thành SERVE-EXT; Iter8 bỏ hẳn | Iter8 ngừng phát triển; mirroring thay thế |
+| ELK (Elasticsearch, Logstash, Kibana, Filebeat) | Loki qua OTel Collector; ECK thành OBS-EXT | tốn nhiều GiB always-on |
+| MinIO | SeaweedFS | bản community đã archive, không còn image |
+| lakeFS REST catalog / Nessie | Lakekeeper + lakeFS OSS | REST catalog của lakeFS là Enterprise |
+| GPU pool chia MIG + Kueue | một tenant GPU một lúc | GPU local không hỗ trợ chia |
+| Triton/TensorRT GPU, vLLM local | serving CPU ONNX Runtime; engine GPU chỉ ở lane từ xa thủ công | GPU local không chạy được các engine đó |
+| RAG trong core (vLLM, RAGFlow, Qdrant, Typesense, NeMo Guardrails, Langfuse) | RAG-EXT tùy chọn; Typesense bỏ hẳn | A1 mục 9.2; Qdrant có hybrid search |
+| Spark, Trino, Airflow, OpenMetadata trong core | PyIceberg + DuckDB trên Argo CronWorkflow; bản gốc thành DATA-* | dataset nhỏ, không cần JVM |
+| Thanos, Vault + ESO | Prometheus đơn; sealed-secrets; Thanos thành OBS-EXT, OpenBao + ESO thành SEC-EXT | một node |
+| ingress-nginx, Argo Events | Istio Gateway API; WorkflowEventBinding | ingress-nginx retired; bớt event bus |
 
 ---
 
