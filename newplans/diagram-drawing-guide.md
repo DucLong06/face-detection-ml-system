@@ -1,4 +1,6 @@
-# Hướng dẫn vẽ sơ đồ kiến trúc — Face-Detect MLOps (best-of-breed)
+# Hướng dẫn vẽ sơ đồ kiến trúc — Face-Detect MLOps
+
+> **Phần hiện hành:** §0 (nguyên tắc chung) và mục [Editorial style (27/11)](#editorial-style-2711--áp-cho-mọi-hình-v3-mới) ở cuối file. **§1–§9 và mục "Quyết định đã chốt (research 2026)" là LỊCH SỬ** — spec của bộ drill-down legacy theo plan tháng 6/2026, trước plan v3; các công cụ trong đó (stack tham chiếu cũ) đã bị loại. Công cụ hiện hành: [`plan.md`](plan.md).
 
 > Mục đích: spec để **bạn tự vẽ** trong draw.io. Mỗi zone có: danh sách component (tool thật) · các step đánh số · từng mũi tên `from → to (nhãn)` · bố cục · pattern chống rối · góp ý. Đọc **§0 nguyên tắc** trước.
 > File skeleton có sẵn: `diagrams/icons/01-overview.drawio` (mở draw.io, mỗi zone tách thành 1 Page riêng để drill-down).
@@ -34,6 +36,8 @@
 - Node đừng nằm trên đường thẳng của mũi tên khác (vd Schema Registry không đặt trên đường batch).
 
 ---
+
+> **LỊCH SỬ (§1–§9):** spec zone của bộ drill-down legacy, plan tháng 6/2026. Không dùng cho hình v3.
 
 ## §1. ZONE DATA PIPELINE (drill-down) — zone phức tạp nhất
 
@@ -292,7 +296,9 @@ Master = 7 swimlane xếp dọc, các mũi tên cross-zone đi trong gutter dọ
 
 ---
 
-## Quyết định đã chốt (research 2026) — đã bake vào drill-down `.drawio`
+## Quyết định đã chốt (research 2026) — LỊCH SỬ, đã loại ở plan v3
+> Cả 3 mục dưới thuộc plan cũ. Plan v3 thay: catalog = Lakekeeper (REST catalog của lakeFS là Enterprise); GPU = một tenant một lúc, không chia; human gate giữ nguyên nhưng là bước suspend của Argo Workflows.
+
 1. **Iceberg catalog → lakeFS Iceberg REST Catalog.** lakeFS giờ có REST catalog chuẩn → **gộp data-versioning + technical catalog** làm một, **bỏ Nessie** (tránh trùng git-branching). OpenMetadata vẫn lo discovery/lineage/RBAC (tầng governance, khác tầng technical catalog). [Dremio](https://www.dremio.com/blog/data-lakehouse-versioning-comparison-nessie-apache-iceberg-lakefs/) · [lakeFS](https://lakefs.io/blog/lakefs-iceberg-rest-catalog/)
 2. **GPU → shared pool, policy-driven.** **MIG** (hardware isolation) cho serving Triton + vLLM + small-train; **full GPU** cho big training (Ray); scheduler **Kueue/Volcano** gang-scheduling + quota. Vẽ GPU pool = 1 node hạ tầng dùng chung. [ScaleOps](https://scaleops.com/blog/kubernetes-gpu-sharing/) · [debugg.ai](https://debugg.ai/resources/kubernetes-gpu-scheduling-2025-kueue-volcano-mig)
 3. **Drift loop → có human-approval gate trước Production.** Auto: retrain→eval→Staging→canary; **bắt buộc human approve** trước promote 100%/Prod. [SUPERWISE](https://superwise.ai/blog/the-ultimate-guide-to-mlops-best-practices-and-scalable-tools-for-2025/)
