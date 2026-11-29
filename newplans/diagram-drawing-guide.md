@@ -15,7 +15,7 @@
 - Icon đồng cỡ ~50px, **logo thật**, nhãn ngắn ngay dưới icon.
 
 **Ngữ nghĩa shape (quan trọng — đây là chỗ hay vẽ sai)**
-- **Storage / tầng dữ liệu** (Bronze/Silver/Gold, DW, store) = shape **cylinder / bucket** (hoặc icon MinIO/Iceberg/Postgres). KHÔNG dùng icon engine cho tầng dữ liệu.
+- **Storage / tầng dữ liệu** (Bronze/Silver/Gold, DW, store) = shape **cylinder / bucket** (hoặc icon SeaweedFS/Iceberg/Postgres). KHÔNG dùng icon engine cho tầng dữ liệu.
 - **Processing engine** (Spark/Flink) = rounded-rect có logo, **đặt TRÊN mũi tên transform** giữa 2 tầng storage.
 - **Queue/topic** (Kafka topic) = shape **pill/hexagon**, đặt tên topic thật (`raw-images`, `validated`, `cdc.*`).
 - **Artifact** (Sources, Question, Model Registry) = rounded-rect có tên, không cần logo.
