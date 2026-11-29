@@ -17,10 +17,10 @@
 
 - **Card trong suốt, chỉ có icon**: mỗi tool = logo thật (hoặc icon nét mảnh cho storage / server / người) + **tên đậm** + **caption mono** ngắn. Không có ô nền trắng, không đổ bóng sau icon. Chỉ **lane / zone** có nền màu rất nhạt để gom nhóm.
 - **Mũi tên ghi hành động**: nhãn chữ in hoa ngay trên đường (`OPEN PR`, `SCAN IMAGE`, `TRIGGER RETRAIN`, `WRITE IF PASS`…), **không có badge số tròn**. Màu theo ngữ nghĩa: xám = hành động / điều khiển, xanh dương = dữ liệu / traffic, cam đậm = vòng drift, đứt nét = pull / schedule / hỗ trợ.
-- **Người dùng thật + phân quyền Keycloak**: mỗi persona (Engineer push code, Data scientist ở đầu luồng train, Data engineer, Data analyst, ML engineer, API client, Admin) có **role chip** đúng tên role Keycloak; một **đường SSO chấm cam** chạy ngang và một **bảng KEYCLOAK ROLES** dưới hình ghi rõ mỗi role mở được gì.
+- **Người dùng thật + phân quyền Keycloak** (overview, medallion, drift loop): mỗi persona (Data scientist ở đầu luồng train, Data engineer, Data analyst, ML engineer, API client, Admin) có **role chip** đúng tên role Keycloak; Engineer push code mang chip xám `GitHub PR` vì đi qua GitHub chứ không qua Keycloak. Một **đường SSO chấm cam** chạy ngang và một **bảng KEYCLOAK ROLES** dưới hình ghi rõ mỗi role mở được gì. Delivery flow và roadmap không có người dùng Keycloak nên không có hai phần này.
 - **Không có RAG** trong bất kỳ hình v3 nào (RAG chưa làm).
 - Không mũi tên cắt qua chữ: mọi nhãn có nền giấy che đường kẻ; tên và caption không chồng nhau.
-- Font Geist / Geist Mono / Instrument Serif, nền giấy `#f5f5f5`, legend strip ở cuối hình.
+- Font Geist / Geist Mono / Instrument Serif, nền giấy `#f5f5f5`, legend strip ở cuối hình (trừ delivery flow, chỉ có một loại mũi tên chính).
 
 > **Lưu ý phạm vi:** bộ hình v3 vẽ theo **plan v3 (single-node k3s, stack tinh gọn)**: SeaweedFS + lakeFS + Lakekeeper + DuckDB cho data, MLflow 3 + Argo Workflows cho train, KServe + HTTPRoute weight cho canary, Evidently + Prometheus cho drift. Các bảng tool ở mục 0.1 và 2–6 bên dưới mô tả **kiến trúc tham chiếu best-of-breed** (Kafka, Trino, Kubeflow, Flagger, Alibi Detect…), giữ nguyên làm tài liệu kiến trúc.
 
@@ -28,7 +28,7 @@
 
 ![System overview: people, roles and the closed loop](diagrams/v3/v3-01-overview-editorial.png)
 
-Bố cục: 5 lane dọc trong khung **single-node k3s cluster (Istio ambient mTLS)** — **Delivery CI/CD** · **Data lakehouse (T1)** · **Train (T2, GPU)** · **Serving (T3, CPU)** · **Observe + drift loop (T4)** (lane nhấn màu cam). Hàng persona ở trên cùng, mỗi người có role chip và mũi tên hành động đi thẳng vào điểm vào của mình (`OPEN PR`, `SCHEDULE INGEST`, `LAUNCH TRAINING`, `POST IMAGE`, `VIEW DASHBOARDS`, `APPROVE PROMOTE`). Thanh **Argo Workflows** ngang dưới các lane cho thấy nó điều phối mọi job: CronWorkflow data, train / retrain, các bước canary và bước suspend chờ người duyệt. Đáy hình: Argo CD + Kyverno + sealed-secrets, OTel → Loki / Jaeger, Tailscale + VPS backup cho admin, rồi bảng **KEYCLOAK ROLES** (6 role).
+Bố cục: 5 lane dọc — **Delivery CI/CD** nằm **ngoài** cluster (bên trái), 4 lane còn lại nằm trong khung đứt nét **single-node k3s cluster (Istio ambient mTLS)**: **Data lakehouse (T1)** · **Train (T2, GPU)** · **Serving (T3, CPU)** · **Observe + drift loop (T4)** (lane nhấn màu cam). Hàng persona ở trên cùng, mỗi người có role chip và mũi tên hành động đi thẳng vào điểm vào của mình (`OPEN PR`, `SCHEDULE INGEST`, `LAUNCH TRAINING`, `POST IMAGE`, `VIEW DASHBOARDS`, `APPROVE PROMOTE`). Thanh **Argo Workflows** ngang dưới các lane cho thấy nó điều phối mọi job: CronWorkflow data, train / retrain, các bước canary và bước suspend chờ người duyệt. Đáy hình: Argo CD + Kyverno + sealed-secrets, OTel → Loki / Jaeger, Tailscale + VPS backup cho admin, rồi bảng **KEYCLOAK ROLES** (6 role).
 
 > Bản HTML có animation packet (source render) — mở trực tiếp nếu cần: [`v3-01-overview-editorial.html`](diagrams/v3/v3-01-overview-editorial.html).
 
@@ -57,7 +57,7 @@ Ba lane: **Serving · KServe CPU** (trái), **Drift detection · hourly CronJob*
 
 ![Push to production: a packet travels the pipeline](diagrams/v3/v3-05-delivery-flow.png)
 
-Một trục dọc: Engineers → `OPEN PR` GitHub → `RUN CI` GitHub Actions → `SCAN IMAGE` Grype → `PUSH IF CLEAN` GHCR → `SIGN DIGEST` cosign → `PULL MANIFESTS` Argo CD → `APPLY MANIFESTS` Kyverno CEL → `ADMIT SIGNED ONLY` K3s workloads. Nhánh đứt nét bên phải: GHCR `PULL IMAGES` / `VERIFY SIGNATURE` vào cluster. Khung đứt nét = single-node k3s cluster.
+Một trục dọc: Engineers → `OPEN PR` GitHub → `RUN CI` GitHub Actions → `SCAN IMAGE` Grype → `PUSH IF CLEAN` GHCR → `SIGN DIGEST` cosign → `PULL MANIFESTS` Argo CD → `APPLY MANIFESTS` Kyverno CEL → `ADMIT SIGNED ONLY` K3s workloads. Nhánh đứt nét bên phải: GHCR `PULL IMAGES` vào cluster, tới bước admission thì `VERIFY SIGNATURE`. Khung đứt nét = single-node k3s cluster (từ Argo CD trở xuống).
 
 > Bản HTML có animation packet (source render) — mở trực tiếp nếu cần: [`v3-05-delivery-flow.html`](diagrams/v3/v3-05-delivery-flow.html).
 
@@ -84,7 +84,7 @@ D=docs/reviews/readme-diagrams
 python3 $D/v3_02_medallion.py <diagram-design-skill-dir> $D/icons $D/out newplans/diagrams/v3
 ```
 
-`docs/` không được commit (pre-commit hook giữ nó ở local), nên các generator chỉ có trên máy này.
+`docs/` không được commit (pre-commit hook giữ nó ở local), nên các generator chỉ có trên máy này. PNG của hai hình có animation (v3-01, v3-05) được chụp từ bản HTML đã bỏ thẻ `<animate>`, để không có packet / vòng pulse nào bị đóng băng giữa chừng trong ảnh tĩnh.
 
 ---
 
@@ -212,7 +212,7 @@ Trong hình v3: đáy overview (Argo CD, Kyverno CEL, sealed-secrets, OTel Colle
 
 ## 4b. Ghi chú vận hành (ops — quyết định 260612)
 
-> Quyết định từ review 260612 (CI/CD + security red-team + RAM reality-check — [report](../plans/reports/brainstorm-review-260612-1453-cicd-security-redteam-plan-review-report.md)). Đây là quyết định vận hành / triển khai, không đổi tool / namespace / data-flow. Hình ops gốc (Mermaid) nằm ở bộ legacy.
+> Quyết định từ review 260612 (CI/CD + security red-team + RAM reality-check — report `brainstorm-review-260612-1453-cicd-security-redteam-plan-review-report.md`, không nằm trong repo). Đây là quyết định vận hành / triển khai, không đổi tool / namespace / data-flow. Hình ops gốc (Mermaid) nằm ở bộ legacy.
 
 ### Ops-1 — Resource Budget & On/Off + Node Topology
 
