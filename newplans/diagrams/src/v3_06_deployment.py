@@ -12,7 +12,8 @@ Every arrow is declared once through arrow(), with the node ids it leaves, enter
 passes through. After rendering, the script checks itself from that same data:
   - every node has at least one labelled arrow, or sits on the shared-platform shelf;
   - no connector runs through a text, an icon or another connector, no two texts overlap,
-    and no label background masks a lane or frame border (text boxes measured in Chrome).
+    no label background masks a lane or frame border (text boxes measured in Chrome), no two
+    connectors cross, arrowheads sit at least 24px apart and side-by-side connectors 16px apart.
 
 usage: v3_06_deployment.py <diagram-design-skill-dir> <icon-png-dir> <build-dir> <v3-dir>
 writes <build-dir>/deployment.html, <v3-dir>/v3-06-deployment.{svg,png}
@@ -22,6 +23,7 @@ import base64
 import collections
 import io
 import json
+import math
 import os
 import pathlib
 import re
@@ -147,7 +149,8 @@ def arrow(label, src, dst, d, kind="main", lab=None, via=(), bg=PAPER):
     else:
         L += vlabel(lab[1], lab[2], label, lcol, lab[3] if len(lab) > 3 else "right", bg)
     as_list = lambda v: [v] if isinstance(v, str) else list(v)
-    a = dict(label=label, src=as_list(src), dst=as_list(dst), via=as_list(via), paths=[p for p, _ in paths])
+    a = dict(label=label, src=as_list(src), dst=as_list(dst), via=as_list(via), paths=[p for p, _ in paths],
+             heads=[p for p, head in paths if head])
     for i in a["src"] + a["dst"] + a["via"]:
         assert i in NODE or i in GROUPS, i
     ARROWS.append(a)
@@ -243,7 +246,7 @@ Z += note(930, 1136, "OFF THE MACHINE · NO NETWORK PATH INTO THE CLUSTER")
 
 Z += ns(432, 286, 150, 120, "argocd", "in git", True)
 Z += ns(594, 286, 340, 242, "argo", "planned", False)
-Z += ns(946, 286, 510, 242, "observability", "in git · profile telemetry, off by default", True, lx=154)
+Z += ns(946, 286, 510, 242, "observability", "in git · profile telemetry", True, lx=128)
 Z += ns(1468, 286, 124, 120, "keycloak", "planned · profile SEC", False)
 
 Z += ns(432, 572, 150, 238, "mlflow", "planned", False)
@@ -266,10 +269,10 @@ Z += small(1392, 870, "TLS certs for webhooks · mTLS between every pod")
 
 # ------------------------------------------------------------------ people (role chip = Keycloak role)
 persona("engineers", OX, T, "Engineers", "GitHub PR", MUTED)
-persona("admin", 519, T, "Admin", "admin")
-persona("data-engineer", 648, T, "Data engineer", "data-engineer")
-persona("data-scientist", 756, T, "Data scientist", "data-scientist")
-persona("ml-engineer", 864, T, "ML engineer", "ml-engineer")
+persona("admin", 560, T, "Admin", "admin")
+persona("data-engineer", 638, T, "Data engineer", "data-engineer")
+persona("data-scientist", 747, T, "Data scientist", "data-scientist")
+persona("ml-engineer", 856, T, "ML engineer", "ml-engineer")
 persona("data-analyst", 1292, T, "Data analyst", "data-analyst")
 persona("api-client", 1470, T, "API client", "user")
 
@@ -280,7 +283,7 @@ node("ghcr", OX, 570, "github", "GHCR", "signed images")
 node("tunnel", 1616, T, "cloud", "Cloudflare Tunnel", "demo only · off by default", kind="stroke")
 
 # ------------------------------------------------------------------ host OS, outside the cluster
-bar("tailscale", 505, 162, 840, 32, "tailscale", "Tailscale", "host VPN · every person logs in here first", 912, PAPER)
+bar("tailscale", 540, 162, 805, 32, "tailscale", "Tailscale", "host VPN · every person logs in here first", 912, PAPER)
 node("devtools", HX, 166, "terminal", "Dev tools", "helm · kubectl · script", kind="stroke")
 node("gpu", HX, A2, "nvidia", "Local GPU", "one GPU · class nvidia")
 node("k3s", HX, 570, "k3s", "k3s server", "containerd · local-path")
@@ -303,7 +306,7 @@ node("otel", 1408, A2, "opentelemetry", "OTel Collector", "logs + traces")
 node("keycloak", 1530, A1, "keycloak", "Keycloak", "SSO · 6 roles · T0b")
 
 # ------------------------------------------------------------------ layer 2: data plane + serving
-node("mlflow", 507, B1, "mlflow", "MLflow 3", "runs + registry · T2")
+node("mlflow", 507, B2, "mlflow", "MLflow 3", "runs + registry · T2")
 node("lakekeeper", 664, B1, "lakekeeper", "Lakekeeper", "Iceberg catalog")
 node("lakefs", 928, B1, "lakefs", "lakeFS", "data versions")
 node("seaweedfs", 1060, B1, "seaweedfs", "SeaweedFS", "S3 objects")
@@ -335,19 +338,19 @@ arrow("PUSH IF CLEAN", "actions", "ghcr", f"M {OX},502 V 564", lab=("v", OX, 533
 arrow("PULL MANIFESTS", "github", "argocd", f"M 116,{A1 + 18} H 483", "support", ("h", 164, A1 + 18))
 arrow("PULL IMAGES", "ghcr", "k3s", "M 116,588 H 266", "support", ("h", 164, 588))
 
-# people: every one of them passes the Tailscale bar, then the Keycloak SSO rail
-arrow("ADMIN ACCESS", "admin", "argocd", f"M 519,98 V {A1 - 6}", lab=("v", 519, 124), via="tailscale")
-arrow("SCHEDULE INGEST", "data-engineer", "argo", f"M 648,98 V {A1}", lab=("v", 648, 124), via="tailscale")
-arrow("LAUNCH TRAINING", "data-scientist", "argo", f"M 756,98 V {A1}", lab=("v", 756, 124), via="tailscale")
-arrow("APPROVE PROMOTE", "ml-engineer", "argo", f"M 864,98 V {A1}", lab=("v", 864, 124), via="tailscale")
+# people: every one of them passes the Tailscale bar; the SSO line leaves that bar for Keycloak
+arrow("ADMIN ACCESS", "admin", "argocd", f"M 560,98 V {A1 + 10} Q 560,{A1 + 18} 552,{A1 + 18} H 531",
+      lab=("v", 560, 124, "left"), via="tailscale")
+arrow("SCHEDULE INGEST", "data-engineer", "argo", f"M 638,98 V {A1}", lab=("v", 638, 124), via="tailscale")
+arrow("LAUNCH TRAINING", "data-scientist", "argo", f"M 747,98 V {A1}", lab=("v", 747, 124), via="tailscale")
+arrow("APPROVE PROMOTE", "ml-engineer", "argo", f"M 856,98 V {A1}", lab=("v", 856, 124), via="tailscale")
 arrow("VIEW DASHBOARDS", "data-analyst", "grafana", f"M 1292,98 V {A1 - 6}", lab=("v", 1292, 124), via="tailscale")
-arrow("SSO LOGIN", ["argocd", "argo", "grafana"], "keycloak",
-      f"M 507,232 H 1522 Q 1530,232 1530,240 V {A1 - 6}", "sso", ("h", 1410, 232))
+arrow("SSO LOGIN", "tailscale", "keycloak", f"M 1345,178 H 1522 Q 1530,178 1530,186 V {A1 - 6}", "sso", ("h", 1438, 178))
 arrow("POST IMAGE", "api-client", "tunnel", f"M 1496,{T + 18} H 1590", lab=("h", 1543, T + 18))
 arrow("EXPOSE /DETECT", "tunnel", "gateway", f"M 1616,98 V {B1 - 6}", "support", ("v", 1616, 124))
 
 # host -> cluster
-arrow("BOOTSTRAP ONCE", "devtools", "argocd", f"M 316,184 H 487 Q 495,184 495,192 V {A1 - 6}", lab=("h", 366, 184))
+arrow("BOOTSTRAP ONCE", "devtools", "argocd", f"M 316,184 H 499 Q 507,184 507,192 V {A1 - 6}", lab=("h", 366, 184))
 arrow("ONE GPU TENANT", "gpu", "train", f"M 316,{A2 + 18} H 640", lab=("h", 366, A2 + 18))
 arrow("KEEP DATA DIR", "k3s", "disk", f"M {HX},640 V 694", "support", ("v", HX, 667))
 
@@ -364,36 +367,39 @@ arrow("QUERY", "loki", "grafana", f"M 1384,{A1 + 18} H 1316", "support", ("h", 1
 arrow("QUERY", "jaeger", "grafana", f"M 1292,{A2 - 6} V 374", "support", ("v", 1292, 395), bg=GITBG)
 arrow("LOGS", "otel", "loki", f"M 1408,{A2 - 6} V 374", lab=("v", 1408, 395, "left"), bg=GITBG)
 arrow("TRACES", "otel", "jaeger", f"M 1384,{A2 + 18} H 1316", lab=("h", 1350, A2 + 18), bg=GITBG)
-arrow("DRIFT SCORE", "evidently", "pushgateway", f"M 1050,{A2 - 6} V 374", "drift", ("v", 1050, 395, "left"), bg=GITBG)
-arrow("GPU GAUGES", "gpumetrics", "pushgateway",
-      f"M 1176,{A2 - 6} V 404 Q 1176,396 1168,396 H 1080 Q 1072,396 1072,388 V 374", lab=("h", 1124, 396), bg=GITBG)
+arrow("DRIFT SCORE", "evidently", "pushgateway", f"M 1048,{A2 - 6} V 374", "drift", ("v", 1048, 395, "left"), bg=GITBG)
+arrow("GPU GAUGES", "gpumetrics", "pushgateway", f"M 1152,{A2 + 18} H 1100 Q 1092,{A2 + 18} 1092,{A2 + 10} V 374",
+      lab=("v", 1092, 398), bg=GITBG)
 
 # data plane
-arrow("REGISTER @CHALLENGER", "train", "mlflow", f"M 654,492 V 548 Q 654,556 646,556 H 515 Q 507,556 507,564 V {B1 - 6}",
-      lab=("h", 580, 556))
-arrow("TRAIN ON SNAPSHOT", "lakekeeper", "train", f"M 674,{B1 - 6} V 494", "data", ("v", 674, 548))
+arrow("REGISTER @CHALLENGER", "train", "mlflow", f"M 650,492 V 548 Q 650,556 642,556 H 515 Q 507,556 507,564 V {B2 - 6}",
+      lab=("h", 578, 556))
+arrow("TRAIN ON SNAPSHOT", "lakekeeper", "train", f"M 678,{B1 - 6} V 494", "data", ("v", 678, 548))
 arrow("REGISTER TABLES", "datajob", "lakekeeper", [(f"M 806,492 V {B1 + 18}", False), (f"M 806,{B1 + 18} H 688", True)],
       "data", ("h", 747, B1 + 18))
 arrow("COMMIT INGEST", "datajob", "lakefs", f"M 806,{B1 + 18} H 904", "data", ("h", 855, B1 + 18))
 arrow("STORE METADATA", "lakekeeper", "cnpg", f"M 664,658 V {B2 - 6}", "support", ("v", 664, 678))
 arrow("STORE OBJECTS", "lakefs", "seaweedfs", f"M 952,{B1 + 18} H 1036", "support", ("h", 994, B1 + 18))
 arrow("POSTGRES DUMP", "cnpg", "restic", f"M 688,{B2 + 18} H 782", "support", ("h", 735, B2 + 18))
-arrow("MLFLOW ARTIFACTS", "seaweedfs", "restic", f"M 1050,658 V 714 Q 1050,722 1042,722 H 830", "support",
+arrow("MLFLOW ARTIFACTS", "seaweedfs", "restic", f"M 1060,658 V 714 Q 1060,722 1052,722 H 830", "support",
       ("h", 940, B2 + 18))
 arrow("NIGHTLY BACKUP", "restic", "vps", f"M 806,774 V {OFF - 6}", "support", ("v", 806, 1090))
 arrow("HOURLY BATCH", "seaweedfs", "evidently", f"M 1060,{B1 - 6} V 494", "data", ("v", 1060, 548))
 arrow("FILE HANDOFF", ["remotegpu", "colab"], "mlflow",
-      [(f"M 440,{OFF - 6} V 1096 Q 440,1088 448,1088 H 487 Q 495,1088 495,1080 V 660", True),
-       (f"M 574,{OFF - 6} V 1096 Q 574,1088 566,1088 H 527 Q 519,1088 519,1080 V 660", True)],
-      "support", ("v", 519, 900))
+      [(f"M 440,{OFF - 6} V 1096 Q 440,1088 448,1088 H 507", False),
+       (f"M 574,{OFF - 6} V 1096 Q 574,1088 566,1088 H 507", False), ("M 507,1088 V 776", True)],
+      "support", ("v", 507, 940))
 
 # serving
 arrow("LOGS + TRACES", "fastapi", "otel", f"M 1408,{B1 - 6} V 494", lab=("v", 1408, 548))
+arrow("SCRAPE /METRICS", "fastapi", "prometheus",
+      f"M 1384,{B1 + 18} H 1252 Q 1244,{B1 + 18} 1244,{B1 + 10} V 404 Q 1244,396 1236,396 H 1184 Q 1176,396 1176,388 V 374",
+      lab=("v", 1244, 548))
 arrow("ROUTE /DETECT", "gateway", "fastapi", f"M 1592,{B1 + 18} H 1432", "data", ("h", 1490, B1 + 18), bg=GITBG)
 arrow("SPLIT BY WEIGHT", "gateway", "isvc", "M 1616,658 V 714 Q 1616,722 1608,722 H 1314", "data",
       ("h", 1440, B2 + 18), bg=GITBG)
-arrow("LOG FEATURE ROW", "isvc", "seaweedfs", "M 1266,722 H 1078 Q 1070,722 1070,714 V 660", "data",
-      ("h", 1202, B2 + 18), bg=GITBG)
+arrow("LOG FEATURE ROW", "isvc", "seaweedfs", f"M 1266,722 H 1118 Q 1110,722 1110,714 V {B1 + 26} Q 1110,{B1 + 18} 1102,{B1 + 18} H 1084",
+      "data", ("h", 1198, B2 + 18), bg=GITBG)
 arrow("RECONCILE IS", "kserve", "isvc", f"M 1290,{C1 - 6} V 776", "support", ("v", 1290, 850))
 
 # cluster-wide services
@@ -402,12 +408,12 @@ arrow("DECRYPT SECRETS", "sealedsecrets", "every-pod", f"M 1057,{C1 - 6} V 848",
 L += hlabel(1020, 846, "EVERY POD IN EVERY NAMESPACE", SOFT)
 
 # ------------------------------------------------------------------ roles, notes, legend
-roles = [("user", "inference API only", "POST /detect, through the demo tunnel"),
-         ("data-analyst", "Grafana dashboards", "reads Gold tables"),
-         ("data-engineer", "Argo Workflows: ingest + data jobs", "lakeFS versions, Iceberg catalog"),
-         ("data-scientist", "Argo Workflows: training, trials", "MLflow runs, reads Gold"),
-         ("ml-engineer", "Argo Workflows: approves the promote", "KServe serving, Evidently, MLflow"),
-         ("admin", "everything, only over Tailscale", "Argo CD, Keycloak, policies")]
+roles = [("user", "Cloudflare Tunnel, demo only", "POST IMAGE, then /detect on the Gateway"),
+         ("data-analyst", "Grafana", "VIEW DASHBOARDS"),
+         ("data-engineer", "Argo Workflows", "SCHEDULE INGEST: the cron data jobs"),
+         ("data-scientist", "Argo Workflows", "LAUNCH TRAINING: the train step"),
+         ("ml-engineer", "Argo Workflows", "APPROVE PROMOTE at the suspend gate"),
+         ("admin", "Argo CD", "ADMIN ACCESS: app-of-apps, profile flags")]
 R = f"""
         <text x="32" y="1216" fill="{MUTED}" font-size="8" font-weight="600" font-family="{MONO}" letter-spacing="0.18em">KEYCLOAK ROLES · WHERE EACH ONE ENTERS</text>"""
 for i, (role, l1, l2) in enumerate(roles):
@@ -420,7 +426,7 @@ for i, (role, l1, l2) in enumerate(roles):
 
 notes = [("in git", "bootstrap/ + apps/ define it today", "kube-system ships with k3s itself"),
          ("planned", "named in the phase plans", "the name is fixed when the phase is built"),
-         ("profiles", "git flags switch groups on and off", "telemetry · SEC · TRAIN, Argo CD prunes"),
+         ("profiles", "git flags switch groups on and off", "telemetry (off by default) · SEC · TRAIN, Argo CD prunes"),
          ("exposure", "gateway is ClusterIP, no host port", "people over Tailscale, tunnel only for a demo"),
          ("GPU + disk", "one GPU tenant at a time: the train step", "all k3s data sits on the large disk")]
 R += f"""
@@ -525,8 +531,8 @@ texts = [(t, x, y, x + w, y + h) for t, x, y, w, h in
          json.loads(raw.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")) if w and y >= 0]
 
 
-def segments(d):
-    """Axis-aligned segments of an M/H/V/Q path; a rounded corner counts as its sharp corner."""
+def trace(d):
+    """(axis-aligned segments, end point) of an M/H/V/Q path; a rounded corner counts as its sharp corner."""
     out, x, y = [], None, None
     for cmd, vals in re.findall(r"([MHVQ])\s*([-\d., ]+)", d):
         n = [float(v) for v in re.split(r"[ ,]+", vals.strip())]
@@ -538,14 +544,16 @@ def segments(d):
             assert nx == x or ny == y, d
             out.append((min(x, nx), min(y, ny), max(x, nx), max(y, ny)))
             x, y = nx, ny
-    return out
+    return out, (x, y)
 
 
 def hit(a, b, pad=0.0):
     return a[0] < b[2] + pad and b[0] < a[2] + pad and a[1] < b[3] + pad and b[1] < a[3] + pad
 
 
-SEGS = [(a["label"], n, s) for n, a in enumerate(ARROWS) for p in a["paths"] for s in segments(p)]
+SEGS = [(a["label"], n, s) for n, a in enumerate(ARROWS) for p in a["paths"] for s in trace(p)[0]]
+TIPS = [(a["label"], trace(p)[1]) for a in ARROWS for p in a["heads"]]
+HEAD_GAP, LINE_GAP = 24, 16   # px between two arrowheads, and between two connectors running side by side
 problems = []
 for label, _, s in SEGS:
     for t in texts:
@@ -569,23 +577,32 @@ for name, x0, y0, x1, y1 in BORDERS:
         for t in texts:
             if hit(t[1:], edge, 2):
                 problems.append(f"text '{t[0]}' touches the border of {name}")
-crossings = []
+crossings, head_gap, line_gap = [], math.inf, math.inf
 for i, (la, na, a) in enumerate(SEGS):
     for lb, nb, b in SEGS[i + 1:]:
-        if na == nb or not hit(a, b):
+        if na == nb:
             continue
         a_h, b_h = a[1] == a[3], b[1] == b[3]
         if a_h == b_h:
-            problems.append(f"connectors {la} and {lb} overlap")
-        elif not (b[0] in (a[0], a[2]) and b[1] in (a[1], a[3])) and not (a[0] in (b[0], b[2]) and a[1] in (b[1], b[3])):
+            k = 0 if a_h else 1                      # the axis both segments run along
+            if min(a[k + 2], b[k + 2]) > max(a[k], b[k]):
+                gap = abs(a[1 - k] - b[1 - k])
+                line_gap = min(line_gap, gap)
+                if gap < LINE_GAP:
+                    problems.append(f"connectors {la} and {lb} run {gap:g}px apart")
+        elif hit(a, b) and not (b[0] in (a[0], a[2]) and b[1] in (a[1], a[3])) and not (a[0] in (b[0], b[2]) and a[1] in (b[1], b[3])):
             crossings.append((la, lb))
-sso = [c for c in crossings if "SSO LOGIN" in c]
-other = [c for c in crossings if "SSO LOGIN" not in c]
+for i, (la, p) in enumerate(TIPS):
+    for lb, q in TIPS[i + 1:]:
+        head_gap = min(head_gap, math.dist(p, q))
+        if math.dist(p, q) < HEAD_GAP:
+            problems.append(f"arrowheads {la} and {lb} are {math.dist(p, q):.0f}px apart")
 print(f"GEOMETRY texts={len(texts)} segments={len(SEGS)} icons={len(ICON_BOXES)} label_rects={len(LABEL_RECTS)} "
-      f"borders={len(BORDERS)} problems={len(problems)}")
-print(f"  crossings: {len(sso)} people arrows cross the SSO rail on purpose, {len(other)} other")
-for p in sorted(set(problems)) + [f"crossing: {a} x {b}" for a, b in other]:
+      f"borders={len(BORDERS)} arrowheads={len(TIPS)} problems={len(problems)}")
+print(f"  crossings={len(crossings)} closest arrowheads={head_gap:.0f}px (min {HEAD_GAP}) "
+      f"closest side-by-side connectors={line_gap:g}px (min {LINE_GAP})")
+for p in sorted(set(problems)) + [f"crossing: {a} x {b}" for a, b in crossings]:
     print("  PROBLEM:", p)
-if not problems and not other:
+if not problems and not crossings:
     print("  NO OVERLAPS")
 assert not isolated, isolated
