@@ -260,12 +260,12 @@
         <line x1="252" y1="1010" x2="280" y2="1010" stroke="#2e5aa8" stroke-width="1.3" marker-end="url(#arrow-link)"/>
         <text x="288" y="1013" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Request traffic</text>
         <line x1="404" y1="1010" x2="432" y2="1010" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
-        <text x="440" y="1013" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Pull, volume, backup, file handoff</text>
-        <line x1="656" y1="1010" x2="684" y2="1010" stroke="rgba(45,49,66,0.34)" stroke-width="1" stroke-dasharray="7,5"/>
-        <text x="692" y="1013" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Machine or cluster boundary</text>
-        <rect x="872" y="1003" width="28" height="14" rx="3" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
-        <text x="908" y="1013" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Namespace in git today (kube-system: k3s itself)</text>
-        <rect x="1200" y="1003" width="28" height="14" rx="3" fill="none" stroke="rgba(45,49,66,0.34)" stroke-width="0.8" stroke-dasharray="2,3"/>
-        <text x="1236" y="1013" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Namespace planned</text>
+        <text x="440" y="1013" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Pull, volume, backup, file handoff, demo tunnel</text>
+        <line x1="728" y1="1010" x2="756" y2="1010" stroke="rgba(45,49,66,0.34)" stroke-width="1" stroke-dasharray="7,5"/>
+        <text x="764" y="1013" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Machine or cluster boundary</text>
+        <rect x="944" y="1003" width="28" height="14" rx="3" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="0.8"/>
+        <text x="980" y="1013" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Namespace in git today (kube-system: k3s itself)</text>
+        <rect x="1272" y="1003" width="28" height="14" rx="3" fill="none" stroke="rgba(45,49,66,0.34)" stroke-width="0.8" stroke-dasharray="2,3"/>
+        <text x="1308" y="1013" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Namespace planned</text>
 
       </svg>
