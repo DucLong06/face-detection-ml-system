@@ -18,9 +18,9 @@ Mỗi mũi tên có nhãn của cả 6 hình có một dòng trong [`architectur
 
 **Style chung của cả 6 hình** (theo feedback của Long, chi tiết ở [`diagram-drawing-guide.md`](diagram-drawing-guide.md) mục *Editorial style*):
 
-- **Card trong suốt, chỉ có icon**: mỗi tool = logo thật (hoặc icon nét mảnh cho storage / server / người) + **tên đậm** + **caption mono** ngắn. Không có ô nền trắng, không đổ bóng sau icon. Chỉ **lane / zone** có nền màu rất nhạt để gom nhóm.
+- **Card trong suốt, chỉ có icon**: mỗi tool = logo thật (hoặc icon nét mảnh cho storage / server / người / restic) + **tên đậm** + **caption mono** ngắn. Không có ô nền trắng, không đổ bóng sau icon. Chỉ **lane / zone** có nền màu rất nhạt để gom nhóm.
 - **Mũi tên ghi hành động**: nhãn chữ in hoa ngay trên đường (`OPEN PR`, `SCAN IMAGE`, `TRIGGER RETRAIN`, `WRITE IF PASS`…), không đánh số thứ tự. Màu theo ngữ nghĩa: xám = hành động / điều khiển, xanh dương = dữ liệu / traffic, cam đậm = vòng drift, đứt nét = pull / schedule / hỗ trợ.
-- **Người dùng thật + phân quyền Keycloak** (overview, medallion, drift loop): mỗi persona (Data scientist ở đầu luồng train, Data engineer, Data analyst, ML engineer, API client, Admin) có **role chip** đúng tên role Keycloak; Engineer push code mang chip xám `GitHub PR` vì đi qua GitHub chứ không qua Keycloak. Một **đường SSO chấm cam** chạy ngang và một **bảng KEYCLOAK ROLES** dưới hình ghi rõ mỗi role mở được gì. Delivery flow và roadmap không có người dùng Keycloak nên không có hai phần này; deployment view chỉ có persona Admin (chip `admin`) ở đầu đường Tailscale.
+- **Người dùng thật + phân quyền Keycloak** (overview, medallion, drift loop): mỗi persona (Data scientist ở đầu luồng train, Data engineer, Data analyst, ML engineer, API client, Admin) có **role chip** đúng tên role Keycloak; Engineer push code mang chip xám `GitHub PR` vì đi qua GitHub chứ không qua Keycloak. Một **đường SSO chấm cam** chạy ngang và một **bảng KEYCLOAK ROLES** dưới hình ghi rõ mỗi role mở được gì. Delivery flow và roadmap không có người dùng Keycloak nên không có hai phần này; deployment view có đủ persona và bảng roles, đường SSO của nó là mũi tên `SSO LOGIN` rời thanh `kubectl port-forward`.
 - Không mũi tên cắt qua chữ: mọi nhãn có nền giấy che đường kẻ; tên và caption không chồng nhau.
 - Font Geist / Geist Mono / Instrument Serif, nền giấy `#f5f5f5`, legend strip ở cuối hình (trừ delivery flow, chỉ có một loại mũi tên chính).
 
@@ -30,7 +30,7 @@ Mỗi mũi tên có nhãn của cả 6 hình có một dòng trong [`architectur
 
 ![System overview: people, roles and the closed loop](diagrams/v3/v3-01-overview-editorial.png)
 
-Bố cục: 5 lane dọc — **Delivery CI/CD** nằm **ngoài** cluster (bên trái), 4 lane còn lại nằm trong khung đứt nét **single-node k3s cluster (Istio ambient mTLS)**: **Data lakehouse (T1)** · **Train (T2, GPU)** · **Serving (T3, CPU)** · **Observe + drift loop (T4)** (lane nhấn màu cam). Hàng persona ở trên cùng, mỗi người có role chip và mũi tên hành động đi thẳng vào điểm vào của mình (`OPEN PR`, `SCHEDULE INGEST`, `LAUNCH TRAINING`, `POST IMAGE`, `VIEW DASHBOARDS`, `APPROVE PROMOTE`). Thanh **Argo Workflows** ngang dưới các lane cho thấy nó điều phối mọi job: CronWorkflow data, train / retrain, các bước canary và bước suspend chờ người duyệt. Đáy hình: Argo CD + Kyverno + sealed-secrets, OTel → Loki / Jaeger, Tailscale + VPS backup cho admin, rồi bảng **KEYCLOAK ROLES** (6 role).
+Bố cục: 5 lane dọc — **Delivery CI/CD** nằm **ngoài** cluster (bên trái), 4 lane còn lại nằm trong khung đứt nét **single-node k3s cluster (Istio ambient mTLS)**: **Data lakehouse (T1)** · **Train (T2, GPU)** · **Serving (T3, CPU)** · **Observe + drift loop (T4)** (lane nhấn màu cam). Hàng persona ở trên cùng, mỗi người có role chip và mũi tên hành động đi thẳng vào điểm vào của mình (`OPEN PR`, `SCHEDULE INGEST`, `LAUNCH TRAINING`, `POST IMAGE`, `VIEW DASHBOARDS`, `APPROVE PROMOTE`). Thanh **Argo Workflows** ngang dưới các lane cho thấy nó điều phối mọi job: CronWorkflow data, train / retrain, các bước canary và bước suspend chờ người duyệt. Đáy hình: Argo CD + Kyverno + sealed-secrets, OTel → Loki / Jaeger, Admin `PORT-FORWARD` vào Argo CD ngay trên host (không VPN), VPS nhận `NIGHTLY BACKUP`, rồi bảng **KEYCLOAK ROLES** (6 role).
 
 | Level | Trả lời câu hỏi | Plan v3 (core) | Bài tập `-EXT` tùy chọn |
 |---|---|---|---|
@@ -71,17 +71,17 @@ Hàng phase trái → phải, mỗi phase = icon + ID + 2–4 dòng caption; mũ
 
 Hình trả lời ba câu: cái gì chạy ở đâu, ai vào bằng đường nào, thứ gì chảy giữa các namespace. Hai khung đứt nét là ranh giới thật (host, k3s cluster); mỗi lane trong cluster là một namespace.
 
-- **Người** (hàng trên, mỗi người một role chip): Admin, Data engineer, Data scientist, ML engineer và Data analyst đều đi xuyên thanh **Tailscale** trên host trước khi tới UI của mình: `ADMIN ACCESS` → Argo CD; `SCHEDULE INGEST`, `LAUNCH TRAINING`, `APPROVE PROMOTE` → thanh Argo Workflows; `VIEW DASHBOARDS` → Grafana. Từ đầu phải của thanh Tailscale, đường cam chấm `SSO LOGIN` dẫn về Keycloak (đăng nhập SSO sau khi qua VPN) và không cắt mũi tên nào. API client (role `user`) không qua Tailscale: `POST IMAGE` → Cloudflare Tunnel → `EXPOSE /DETECT` → Gateway, chỉ khi bật demo. Engineers (chip `GitHub PR`) chỉ chạm GitHub. Bảng **KEYCLOAK ROLES** cuối hình ghi đúng 6 role, mỗi role chỉ một điểm vào và một nhãn mũi tên có trên hình.
+- **Người** (hàng trên, mỗi người một role chip): Admin, Data engineer, Data scientist, ML engineer và Data analyst đều đi xuyên thanh **kubectl port-forward** trên host trước khi tới UI của mình (UI chỉ mở trên localhost của host; không VPN, không inbound): `ADMIN ACCESS` → Argo CD; `SCHEDULE INGEST`, `LAUNCH TRAINING`, `APPROVE PROMOTE` → thanh Argo Workflows; `VIEW DASHBOARDS` → Grafana. Từ đầu phải của thanh port-forward, đường cam chấm `SSO LOGIN` dẫn về Keycloak (đăng nhập SSO sau khi mở UI trên host) và không cắt mũi tên nào. API client (role `user`) không qua port-forward: `POST IMAGE` → Cloudflare Tunnel → `EXPOSE /DETECT` → Gateway, chỉ khi bật demo. Engineers (chip `GitHub PR`) chỉ chạm GitHub. Bảng **KEYCLOAK ROLES** cuối hình ghi đúng 6 role, mỗi role chỉ một điểm vào và một nhãn mũi tên có trên hình.
 - **Ngoài máy** (cột trái): Engineers → `OPEN PR` → GitHub → `RUN CI` → GitHub Actions → `PUSH IF CLEAN` → GHCR. Cluster chỉ gọi ra: `PULL MANIFESTS` (GitHub → Argo CD), `PULL IMAGES` (GHCR → k3s server, vì containerd của k3s là thứ kéo image).
-- **Host** (khung ngoài): thanh Tailscale; Dev tools (`BOOTSTRAP ONCE` → Argo CD); Local GPU (`ONE GPU TENANT` → train step); k3s server (`KEEP DATA DIR` → Large disk: toàn bộ data dir của k3s nằm trên disk lớn, disk hệ thống không chứa data cluster).
+- **Host** (khung ngoài): thanh kubectl port-forward; Dev tools (`BOOTSTRAP ONCE` → Argo CD); Local GPU, caption ghi stack `NVIDIA GPU · driver pinned` / `runtime class nvidia` (`ONE GPU TENANT` → train step, caption `PyTorch + Ultralytics`; không có device plugin, bước `gpu-guard` giữ một tenant); k3s server (`KEEP DATA DIR` → Large disk: toàn bộ data dir của k3s nằm trên disk lớn, disk hệ thống không chứa data cluster).
 - **Tầng 1 của cluster** (UI + telemetry): `argocd`; `argo` (thanh Argo Workflows `RUN TRAIN STEPS` → train step, `RUN CRON JOBS` → data jobs); `observability` với đủ luồng: gpu-metrics → `GPU GAUGES` và Evidently → `DRIFT SCORE` vào Pushgateway → `SCRAPE` → Prometheus; OTel Collector → `LOGS` → Loki, → `TRACES` → Jaeger v2; Grafana `QUERY` cả ba nguồn; Prometheus + Alertmanager → `ALERT EVENT` → Argo Workflows (khởi động retrain); `keycloak`.
-- **Tầng 2** (data + serving): `mlflow` (train step → `REGISTER @CHALLENGER`; Remote GPU và Colab → `FILE HANDOFF`); `data`: data jobs → `REGISTER TABLES` → Lakekeeper → `STORE METADATA` → CloudNativePG, data jobs → `COMMIT INGEST` → lakeFS → `STORE OBJECTS` → SeaweedFS, Lakekeeper → `TRAIN ON SNAPSHOT` → train step, SeaweedFS → `HOURLY BATCH` → Evidently; **restic** nằm trong `data`, nhận `POSTGRES DUMP` từ CloudNativePG và `MLFLOW ARTIFACTS` từ SeaweedFS rồi `NIGHTLY BACKUP` → VPS; `face-detection`: Gateway → `ROUTE /DETECT` → FastAPI → `LOGS + TRACES` → OTel Collector, FastAPI → `SCRAPE /METRICS` → Prometheus (ServiceMonitor của chart, đã có trong git), Gateway → `SPLIT BY WEIGHT` → stable + candidate → `LOG FEATURE ROW` → SeaweedFS; `istio-ingress` (Gateway `ClusterIP :8080`).
+- **Tầng 2** (data + serving): `mlflow` (train step → `REGISTER @CHALLENGER`; Remote GPU và Colab → `FILE HANDOFF`); `data`: data jobs → `REGISTER TABLES` → Lakekeeper → `STORE METADATA` → CloudNativePG, data jobs → `COMMIT INGEST` → lakeFS → `STORE OBJECTS` → SeaweedFS, Lakekeeper → `TRAIN ON SNAPSHOT` → train step, SeaweedFS → `HOURLY BATCH` → Evidently; **restic** (icon nét mảnh: ổ đĩa trong vòng mũi tên backup) nằm trong `data`, nhận `POSTGRES DUMP` từ CloudNativePG và `MLFLOW ARTIFACTS` từ SeaweedFS rồi `NIGHTLY BACKUP` → VPS; `face-detection`: Gateway → `ROUTE /DETECT` → FastAPI → `LOGS + TRACES` → OTel Collector, FastAPI → `SCRAPE /METRICS` → Prometheus (ServiceMonitor của chart, đã có trong git), Gateway → `SPLIT BY WEIGHT` → stable + candidate → `LOG FEATURE ROW` → SeaweedFS; `istio-ingress` (Gateway `ClusterIP :8080`).
 - **Tầng 3** (dịch vụ toàn cluster): Kyverno `ADMIT SIGNED ONLY` và sealed-secrets `DECRYPT SECRETS` trỏ vào khung "mọi pod trong mọi namespace"; KServe `RECONCILE IS`; kệ `SHARED PLATFORM · ARROWS OMITTED` chứa đúng hai node không vẽ mũi tên: cert-manager (cert TLS cho webhook) và Istio ambient (mTLS giữa mọi pod).
 - **Rời khỏi máy** (hàng dưới): Remote GPU, Colab, VPS. Không có đường mạng nào từ đây vào cluster.
 
 Lane nền đặc, viền liền = namespace **đã có trong git** (`bootstrap/`, `apps/`): `argocd`, `cert-manager`, `istio-system`, `istio-ingress`, `face-detection`, `observability` (profile `telemetry`, mặc định tắt); `kube-system` là của k3s. Lane viền chấm = namespace **dự kiến**: `kyverno`, `keycloak` (profile SEC), `argo`, `mlflow`, `kserve`, `data`. "In git" nghĩa là manifest đã được định nghĩa, không phải đang chạy: trạng thái cài thật xem ở [`plan.md`](plan.md) mục Tiến độ. Các node ghi `T0b` / `T3` / `T4 planned` nằm trong namespace đã có nhưng bản thân chúng chưa được dựng.
 
-Các điểm **(dự kiến)** của hình (plan chưa chốt) và danh sách luồng có thật nhưng không vẽ: xem cuối mục v3-06 của [`architecture-arrows.md`](architecture-arrows.md#v3-06--deployment-view). Tóm tắt: tên namespace viền chấm; restic đặt trong `data`; data jobs và train step đặt trong `argo`; năm role vào UI qua Tailscale; SSO cho Argo Workflows; nơi chạy connector của Cloudflare Tunnel.
+Các điểm **(dự kiến)** của hình (plan chưa chốt) và danh sách luồng có thật nhưng không vẽ: xem cuối mục v3-06 của [`architecture-arrows.md`](architecture-arrows.md#v3-06--deployment-view). Tóm tắt: tên namespace viền chấm; restic đặt trong `data`; data jobs và train step đặt trong `argo`; năm role vào UI qua port-forward trên host; SSO cho Argo Workflows; nơi chạy connector của Cloudflare Tunnel.
 
 ### 0.7 Render lại
 
@@ -122,7 +122,7 @@ Một node, ít namespace, mỗi namespace một domain. Đang có thật: `argo
 3. **GitOps tất cả:** Argo CD app-of-apps pull từ git; sau bootstrap không `kubectl apply` tay.
 4. **Lakehouse mở:** Iceberg (Lakekeeper) + lakeFS → mỗi run train ghim được đúng phiên bản data.
 5. **Một orchestrator:** Argo Workflows cho cả job data (CronWorkflow) lẫn train / retrain.
-6. **Không inbound mặc định:** admin qua Tailscale; demo qua Cloudflare Tunnel tạm thời.
+6. **Không inbound mặc định:** UI chỉ truy cập trên host qua port-forward, không VPN; demo qua Cloudflare Tunnel tạm thời.
 
 ---
 
@@ -131,7 +131,7 @@ Một node, ít namespace, mỗi namespace một domain. Đang có thật: `argo
 | Thành phần | Chạy ở đâu | Ghi chú |
 |---|---|---|
 | Serving (predictor) | **CPU** — ONNX Runtime mặc định, OpenVINO tùy chọn | spike S6: p95 end-to-end 42.4 ms (ONNX Runtime) @640, mục tiêu < 60 ms |
-| Training / retrain | **GPU local**, một tenant một lúc, PyTorch pin cứng | spike S1 PASS; bước `gpu-guard` dọn tenant GPU khác trước khi train |
+| Training / retrain | **GPU local** (driver giữ cố định), một tenant một lúc, PyTorch pin cứng + Ultralytics | spike S1 PASS; pod dùng runtime class `nvidia`, không device plugin (spike S4); bước `gpu-guard` dọn tenant GPU khác trước khi train |
 | Drift, embeddings | CPU | — |
 | GPU metrics | pod đọc `nvidia-smi`, không xin GPU | không phải tenant GPU |
 | LLM | chỉ trong RAG-EXT: Ollama / llama.cpp trên GPU local | không chạy cùng TRAIN |
@@ -211,7 +211,7 @@ CORE always-on khoảng 10 GiB. **Desk mode** (IDE/browser mở): CORE + các nh
 
 ### Ops-2 — Ranh giới phơi bày
 
-Không có endpoint public mặc định. Gateway là `ClusterIP`. Mọi UI admin (Argo CD, Grafana, MLflow, Keycloak) chỉ qua Tailscale. Khi demo: Cloudflare Tunnel tới `/detect` (không mở inbound port; JWT + rate limit ở gateway). VPS chỉ làm đích restic backup.
+Không có endpoint public mặc định. Gateway là `ClusterIP`. Mọi UI (Argo CD, Grafana, MLflow, Keycloak) chỉ truy cập trên host qua `kubectl port-forward`; không VPN, không inbound. Khi demo: Cloudflare Tunnel tới `/detect` (không mở inbound port; JWT + rate limit ở gateway). VPS chỉ làm đích restic backup; restic mã hoá phía client nên backup không cần VPN.
 
 ### Ops-3 — CI/CD GitOps round-trip
 Hình: [0.4 Delivery flow](#04-delivery-flow--từ-push-code-tới-workload-đã-ký).
@@ -234,7 +234,7 @@ Hình: [0.5 Roadmap](#05-roadmap--9-phase-tới-vòng-drift-khép-kín). Thứ t
 | `data-engineer` | job ingest + medallion, version lakeFS, catalog Iceberg |
 | `data-scientist` | chạy training, Optuna trials, run MLflow, đọc Gold |
 | `ml-engineer` | KServe serving, Evidently, MLflow; duyệt promote / rollback |
-| `admin` | mọi thứ, chỉ qua Tailscale (Argo CD, Keycloak, policy) |
+| `admin` | mọi thứ, chỉ trên host qua port-forward (Argo CD, Keycloak, policy) |
 
 ---
 
