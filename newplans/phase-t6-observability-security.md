@@ -72,7 +72,7 @@ Trang docs cần viết:
 
 | Nơi | Công cụ | Vai trò |
 |---|---|---|
-| cluster → VPS | restic | backup mỗi đêm (Postgres dump, MLflow, key cần thiết); VPS chỉ làm đích backup |
+| cluster → VPS | restic | backup mỗi đêm (Postgres dump, MLflow, key cần thiết); VPS chỉ làm đích backup. restic mã hoá phía client, đi SFTP/SSH hoặc rest-server HTTPS, không cần VPN |
 | `observability` | Grafana | dashboard drift + GPU |
 | (tùy chọn) | Cloudflare Tunnel | chỉ bật khi demo, không mở inbound port; JWT + rate limit ở gateway |
 

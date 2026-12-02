@@ -18,10 +18,10 @@ Sáu nguyên tắc:
 
 1. Mỗi vai trò T0–T6 dùng **công cụ nhẹ nhất mà vẫn trung thực**. Công cụ nặng "tên tuổi" chỉ là bài tập `-EXT` bật/tắt, **không bao giờ** là phụ thuộc của core.
 2. Vòng T4 chạy end-to-end; mọi phụ thuộc của nó nằm trong nhóm **CORE always-on**.
-3. **GPU: một tenant một lúc** (một `nvidia.com/gpu`, không chia GPU).
+3. **GPU: một tenant một lúc** (pod GPU dùng runtime class `nvidia`, không device plugin; bước `gpu-guard` của workflow giữ một tenant; không chia GPU).
 4. **Serving trên CPU**; GPU local dành cho training.
 5. Remote GPU workstation / Colab / VPS là **lane thủ công, bàn giao qua file**, không bao giờ là phụ thuộc online.
-6. **Không mở inbound mặc định**; admin qua Tailscale; public endpoint chỉ bật khi demo.
+6. **Không mở inbound mặc định**; UI chỉ truy cập trên host qua port-forward, không VPN; public endpoint chỉ bật khi demo.
 
 ## Kiến trúc tổng
 
@@ -41,7 +41,7 @@ GitHub (public) -- Actions: test, scan, build, sign (SHA-pinned, cosign keyless)
 |  ON-DEMAND (git profile flags): TRAIN [GPU] | SEC | DATA-STREAM | DATA-GOV |        |
 |   DATA-EXT | TRAIN-EXT | SERVE-EXT | OBS-EXT | SEC-EXT | RAG-EXT | EXTRA-NODES      |
 +-------------------------------------------------------------------------------------+
-   admin: Tailscale only      demo (tùy chọn): Cloudflare Tunnel -> /detect
+   UI: kubectl port-forward trên host, không VPN      demo (tùy chọn): Cloudflare Tunnel -> /detect
 
 Lane thủ công (không nối mạng vào cluster):
   Remote GPU workstation: train lớn, benchmark engine GPU   Colab: training burst
@@ -83,6 +83,7 @@ Quy tắc tài nguyên:
 
 - **Desk mode** (IDE/browser mở): CORE + các nhóm ≤ 8 GiB. **Lab mode** (đóng app): CORE + các nhóm ≤ 14 GiB.
 - **vRAM budget**: một tenant GPU một lúc. Workflow retrain có bước `gpu-guard` dọn tenant GPU khác trước khi train. Embeddings / drift chạy CPU.
+- **Stack GPU** (theo spike S1, S4, S6): GPU NVIDIA trên host, driver 580 giữ cố định (hold driver, xem Rủi ro) → k3s containerd có runtime class `nvidia` (NVIDIA Container Toolkit) → pod GPU đặt `runtimeClassName: nvidia` + `NVIDIA_VISIBLE_DEVICES=all`, **không cài device plugin** nên cluster không có resource GPU nào để scheduler đếm → train bằng PyTorch 2.14.1+cu126 + Ultralytics YOLO, HPO Optuna trên Argo Workflows. Serving chạy CPU bằng ONNX Runtime.
 - Disk: toàn bộ data dir của k3s (datastore, containerd, PV `local-path`, kubelet) nằm trên disk lớn; disk hệ thống nhanh không chứa data cluster vì không đủ dung lượng trống. Thiết kế gốc muốn state cần độ trễ thấp (Postgres, Prometheus) ở disk nhanh; việc đó CHƯA làm và cần StorageClass thứ hai. Chỉ xét lại (dự kiến) nếu số đo T1 / T6a cho thấy disk lớn quá chậm.
 - Mọi workload chỉ đặt `requests`, không đặt `limits`. Ghi RAM đo thật (`kubectl top`) vào README mỗi thành phần khi dựng.
 
@@ -144,13 +145,15 @@ Ba việc thêm cùng đợt này: **preset profile cho máy ít RAM** và **b�
 | Xử lý data | **PyIceberg + DuckDB** trên Argo CronWorkflow | dataset vài trăm nghìn dòng, không cần JVM |
 | LLM / RAG | **khỏi core**; T5 chỉ còn RAG-EXT, LLM local = Ollama/llama.cpp | A1 mục 9.2 |
 | GPU | một tenant một lúc; không chia GPU; engine GPU nặng chỉ ở lane từ xa | GPU local không hỗ trợ các engine đó |
+| Cơ chế một tenant GPU | **không cài NVIDIA device plugin** (chốt 2026-12-02): pod GPU dùng runtime class `nvidia`; bước `gpu-guard` của workflow dọn tenant khác trước khi train | spike S4 đã chạy được không cần device plugin, bớt một DaemonSet phải cài và nâng cấp; device plugin không thấy tenant ngoài cluster (app trên desktop) và không chặn pod dùng thẳng runtime class, nên có nó vẫn cần `gpu-guard` |
+| Truy cập UI | **bỏ Tailscale (2026-12-02)**: UI chỉ truy cập trên host qua `kubectl port-forward` (localhost); không VPN, không inbound, không mở port thay thế | bớt một bước setup, bề mặt tấn công nhỏ hơn; backup restic → VPS không cần VPN vì restic mã hoá phía client và đi SFTP/SSH hoặc rest-server HTTPS |
 | Lane GPU từ xa + Colab | **thủ công**, bàn giao `handoff/<ngày>-<job>/` (manifest: git_sha, lakeFS commit, sha256) → import vào MLflow | không phụ thuộc online |
 | Public endpoint | không có mặc định; **Cloudflare Tunnel** tạm thời khi demo | A1 mục 9.3 |
 | VPS | chỉ làm đích **restic backup** | A1 mục 9.3 |
 | Promote | human gate = bước `suspend` của Argo Workflows | chủ đích thiết kế |
 | Registry model | MLflow 3 **aliases** (`@champion`, `@challenger`), không dùng stages | stages đã deprecated |
 | Policy | Kyverno ≥ 1.19, kiểu CEL (`ValidatingPolicy`, `ImageValidatingPolicy`) | API ClusterPolicy cũ đang bị gỡ |
-| Giữ nguyên từ trước | monorepo, GitHub Actions (SHA-pinned, cosign keyless), GHCR, Argo CD pull, sealed-secrets, Keycloak 6 role, GX 1.x, Evidently, Tailscale | — |
+| Giữ nguyên từ trước | monorepo, GitHub Actions (SHA-pinned, cosign keyless), GHCR, Argo CD pull, sealed-secrets, Keycloak 6 role, GX 1.x, Evidently | — |
 
 ### Đã loại (lịch sử, plan tháng 6/2026)
 
@@ -199,7 +202,7 @@ Nguồn: nhật ký tiến độ v3 và báo cáo spike (lưu local, không comm
 
 ## Việc tay của Long
 
-A4 dọn disk, A5 các bước sudo trên host (T0a) · A7 GHCR public, branch protection (trước khi merge `main`) · A8 Tailscale (T0a) · A9 backup key sealed-secrets offline (T0b) · A11 tải WIDER FACE, chấp nhận licence (T1) · A12 resume/stop workflow retrain (mỗi lần T4, theo thiết kế) · A16 VPS cho restic, A17 restore drill (T6b) · tùy chọn: chạy tay job trên lane GPU từ xa / Colab.
+A4 dọn disk, A5 các bước sudo trên host (T0a) · A7 GHCR public, branch protection (trước khi merge `main`) · A9 backup key sealed-secrets offline (T0b) · A11 tải WIDER FACE, chấp nhận licence (T1) · A12 resume/stop workflow retrain (mỗi lần T4, theo thiết kế) · A16 VPS cho restic, A17 restore drill (T6b) · tùy chọn: chạy tay job trên lane GPU từ xa / Colab. A8 (đăng nhập VPN trên host) đã bỏ 2026-12-02, xem dòng *Truy cập UI* ở Quyết định đã khóa.
 
 ## Rủi ro chính
 

@@ -12,7 +12,7 @@ Train image có PyTorch pin cứng (dòng wheel cuối còn hỗ trợ GPU local
 |---|---|---|
 | `mlflow` | MLflow 3 (backend CNPG, artifact SeaweedFS) | runs, metrics, registry với alias `@champion` / `@challenger` |
 | `argo` | Argo Workflows | train workflow, Optuna trials |
-| (profile TRAIN) | train image, `runtimeClassName: nvidia` | job train trên GPU local |
+| (profile TRAIN) | train image (PyTorch + Ultralytics), `runtimeClassName: nvidia` + `NVIDIA_VISIBLE_DEVICES=all`, không device plugin | job train trên GPU local |
 | (CI) | buildx | image train multi-arch (amd64 + arm64 cho lane từ xa) |
 
 ## Bước
@@ -67,4 +67,4 @@ Trang docs cần viết:
 ## Rủi ro
 
 - Bản PyTorch/CUDA mới bỏ hỗ trợ GPU local → giữ pin, bản mới đi lane từ xa.
-- GPU đang có tenant khác → bước `gpu-guard` trước khi train.
+- GPU đang có tenant khác → bước `gpu-guard` trước khi train. Cluster không có device plugin nên scheduler không chặn pod GPU thứ hai; `gpu-guard` là cơ chế duy nhất giữ một tenant.
