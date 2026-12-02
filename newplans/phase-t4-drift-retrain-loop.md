@@ -36,7 +36,7 @@ Reproducibility: mỗi run MLflow mang `git_sha`, `lakefs_commit`, `iceberg_snap
 
 1. Evidently CronJob + reference là Gold snapshot.
 2. Pushgateway + PrometheusRule `FaceDriftHigh` + route Alertmanager → event endpoint.
-3. WorkflowEventBinding + workflow retrain 9 bước.
+3. WorkflowEventBinding + workflow retrain 9 bước. Bước 3 (train) cầm mutex `gpu-train` dùng chung với workflow train T2: alert bắn đúng lúc Data scientist đang train thì retrain chờ Pending, không tranh GPU.
 4. Bước canary: bot commit HTTPRoute weight vào git, Argo CD đồng bộ.
 5. Bước suspend chờ người duyệt (A12).
 6. Drift injector; dashboard drift.
@@ -86,4 +86,5 @@ Trang docs cần viết:
 ## Rủi ro
 
 - Chuỗi alert → event → workflow dễ gãy → thử trigger tay trước.
+- Retrain chờ mutex `gpu-train` quá lâu (train T2 dài) làm cycle time vượt mục tiêu → ghi thời gian chờ mutex riêng trong báo cáo cycle time.
 - Không có ground truth thật → eval gate dùng tập val cố định của Gold + drift injector.

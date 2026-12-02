@@ -20,7 +20,7 @@ Train image có PyTorch pin cứng (dòng wheel cuối còn hỗ trợ GPU local
 1. MLflow 3 + backend Postgres + artifact S3.
 2. Train image (pin trong file versions; Renovate bỏ qua pin GPU).
 3. Argo workflow: pin snapshot Gold → train → eval → export ONNX → cosign → đăng ký `@challenger`.
-4. Optuna trials trong cùng workflow.
+4. Optuna trials trong cùng workflow. Template train đặt `synchronization.mutex: {name: gpu-train}` (khoá dùng chung với retrain T4), nên các trial chạy lần lượt, không song song trên GPU.
 5. Lineage tags trên mỗi run: `git_sha`, `lakefs_commit`, `iceberg_snapshot_id`, image digest.
 6. `scripts/import_external_run.py`: đọc `handoff/<ngày>-<job>/manifest.json` từ lane thủ công, tạo run MLflow tag `executed_on`.
 
@@ -67,4 +67,4 @@ Trang docs cần viết:
 ## Rủi ro
 
 - Bản PyTorch/CUDA mới bỏ hỗ trợ GPU local → giữ pin, bản mới đi lane từ xa.
-- GPU đang có tenant khác → bước `gpu-guard` trước khi train. Cluster không có device plugin nên scheduler không chặn pod GPU thứ hai; `gpu-guard` là cơ chế duy nhất giữ một tenant.
+- GPU đang có tenant khác → bước `gpu-guard` trước khi train. Cluster không có device plugin nên scheduler không chặn pod GPU thứ hai; `gpu-guard` giữ một tenant với process ngoài Argo (app trên desktop); giữa các workflow với nhau thì mutex `gpu-train` xếp hàng. Mutex không thấy process ngoài cluster, nên cần cả hai.

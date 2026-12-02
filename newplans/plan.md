@@ -82,7 +82,7 @@ Giải thích từng hình: [`README.md`](README.md) mục 0. Từng mũi tên c
 Quy tắc tài nguyên:
 
 - **Desk mode** (IDE/browser mở): CORE + các nhóm ≤ 8 GiB. **Lab mode** (đóng app): CORE + các nhóm ≤ 14 GiB.
-- **vRAM budget**: một tenant GPU một lúc. Workflow retrain có bước `gpu-guard` dọn tenant GPU khác trước khi train. Embeddings / drift chạy CPU.
+- **vRAM budget**: một tenant GPU một lúc. Workflow retrain có bước `gpu-guard` dọn tenant GPU khác trước khi train. Mọi bước train (train T2, trial Optuna, retrain T4) cầm chung mutex `gpu-train` của Argo Workflows (`synchronization.mutex`), nên hai workflow train không chạy GPU cùng lúc, cái sau chờ Pending. Embeddings / drift chạy CPU.
 - **Stack GPU** (theo spike S1, S4, S6): GPU NVIDIA trên host, driver 580 giữ cố định (hold driver, xem Rủi ro) → k3s containerd có runtime class `nvidia` (NVIDIA Container Toolkit) → pod GPU đặt `runtimeClassName: nvidia` + `NVIDIA_VISIBLE_DEVICES=all`, **không cài device plugin** nên cluster không có resource GPU nào để scheduler đếm → train bằng PyTorch 2.14.1+cu126 + Ultralytics YOLO, HPO Optuna trên Argo Workflows. Serving chạy CPU bằng ONNX Runtime.
 - Disk: toàn bộ data dir của k3s (datastore, containerd, PV `local-path`, kubelet) nằm trên disk lớn; disk hệ thống nhanh không chứa data cluster vì không đủ dung lượng trống. Thiết kế gốc muốn state cần độ trễ thấp (Postgres, Prometheus) ở disk nhanh; việc đó CHƯA làm và cần StorageClass thứ hai. Chỉ xét lại (dự kiến) nếu số đo T1 / T6a cho thấy disk lớn quá chậm.
 - Mọi workload chỉ đặt `requests`, không đặt `limits`. Ghi RAM đo thật (`kubectl top`) vào README mỗi thành phần khi dựng.
@@ -145,7 +145,7 @@ Ba việc thêm cùng đợt này: **preset profile cho máy ít RAM** và **b�
 | Xử lý data | **PyIceberg + DuckDB** trên Argo CronWorkflow | dataset vài trăm nghìn dòng, không cần JVM |
 | LLM / RAG | **khỏi core**; T5 chỉ còn RAG-EXT, LLM local = Ollama/llama.cpp | A1 mục 9.2 |
 | GPU | một tenant một lúc; không chia GPU; engine GPU nặng chỉ ở lane từ xa | GPU local không hỗ trợ các engine đó |
-| Cơ chế một tenant GPU | **không cài NVIDIA device plugin** (chốt 2026-12-02): pod GPU dùng runtime class `nvidia`; bước `gpu-guard` của workflow dọn tenant khác trước khi train | spike S4 đã chạy được không cần device plugin, bớt một DaemonSet phải cài và nâng cấp; device plugin không thấy tenant ngoài cluster (app trên desktop) và không chặn pod dùng thẳng runtime class, nên có nó vẫn cần `gpu-guard` |
+| Cơ chế một tenant GPU | **không cài NVIDIA device plugin** (chốt 2026-12-02): pod GPU dùng runtime class `nvidia`; bước `gpu-guard` của workflow dọn tenant khác trước khi train; các bước train xếp hàng bằng mutex `gpu-train` của Argo Workflows | spike S4 đã chạy được không cần device plugin, bớt một DaemonSet phải cài và nâng cấp; device plugin không thấy tenant ngoài cluster (app trên desktop) và không chặn pod dùng thẳng runtime class, nên có nó vẫn cần `gpu-guard` |
 | Truy cập UI | **bỏ Tailscale (2026-12-02)**: UI chỉ truy cập trên host qua `kubectl port-forward` (localhost); không VPN, không inbound, không mở port thay thế | bớt một bước setup, bề mặt tấn công nhỏ hơn; backup restic → VPS không cần VPN vì restic mã hoá phía client và đi SFTP/SSH hoặc rest-server HTTPS |
 | Lane GPU từ xa + Colab | **thủ công**, bàn giao `handoff/<ngày>-<job>/` (manifest: git_sha, lakeFS commit, sha256) → import vào MLflow | không phụ thuộc online |
 | Public endpoint | không có mặc định; **Cloudflare Tunnel** tạm thời khi demo | A1 mục 9.3 |
