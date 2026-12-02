@@ -466,8 +466,8 @@ body = (Z + "\n\n        <!-- Connectors -->" + E + "\n\n        <!-- Action lab
 slug, out_name = "deployment", "v3-06-deployment"
 title = "What runs where, and who gets in: host, namespaces, people"
 desc = ("Deployment view of the face detection MLOps platform: one machine hosts Tailscale, dev tools, a single GPU and "
-        "one large disk next to a single-node k3s cluster split into namespaces; six Keycloak roles enter over Tailscale "
-        "and SSO, API clients only through an optional demo tunnel; GitHub, GHCR, a backup VPS and a manual remote GPU "
+        "one large disk next to a single-node k3s cluster split into namespaces; five of the six Keycloak roles enter over "
+        "Tailscale and SSO, the sixth (API clients) only through an optional demo tunnel; GitHub, GHCR, a backup VPS and a manual remote GPU "
         "lane stay outside, and the cluster only dials out.")
 html = TEMPLATE
 html = html.replace("<title>Diagram</title>", f"<title>{title} · Face Detection ML System</title>")
