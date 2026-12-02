@@ -326,3 +326,6 @@ Generator Python (local, `docs/` không commit):
 - `docs/reviews/readme-diagrams/v3_02_medallion.py` → v3-02 data medallion
 - `docs/reviews/readme-diagrams/v3_03_drift.py` → v3-03 drift / retrain / canary
 - `docs/reviews/readme-diagrams/v3_04_roadmap.py` → v3-04 roadmap
+- `docs/reviews/readme-diagrams/v3_06_deployment.py` → v3-06 deployment view
+
+Mỗi mũi tên có nhãn phải có một dòng trong [`architecture-arrows.md`](architecture-arrows.md); thêm hoặc đổi nhãn trên hình thì sửa bảng đó cùng commit.

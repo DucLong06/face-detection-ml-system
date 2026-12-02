@@ -5,18 +5,22 @@
 >
 > **Môi trường:** 100% local, **single-node k3s**, một GPU local (một tenant một lúc). Mỗi vai trò dùng công cụ nhẹ nhất mà vẫn trung thực; công cụ nặng chỉ là bài tập `-EXT` tùy chọn.
 > **Trạng thái (đến 2026-11-24):** L1 đã chạy; P0 (spikes) xong; T0a đang làm, exit test chưa đạt; các phase sau chưa bắt đầu. RAG nằm ngoài core (bài tập RAG-EXT).
+>
+> **Nguyên tắc tài liệu (chốt 2026-12-02):** `newplans/` = **kế hoạch + tiêu chí xong** (sẽ làm gì, đo gì, chụp gì, viết trang nào thì mới coi là xong). `README.md` gốc của repo = **chỉ kết quả đã đo**. Không nơi nào điền số dự kiến: ngưỡng trong exit test là điều kiện đạt, còn giá trị thì chờ đo thật. Bảng tóm tắt bằng chứng theo phase: [`plan.md`](plan.md) mục *Thế nào là xong*.
 
 ---
 
 ## 0. Sơ đồ hiện hành — bộ v3 editorial (27/11)
 
-5 hình dưới đây là **thiết kế hiện hành**, tất cả là **PNG tĩnh**; các hình cũ hơn nằm ở mục [Bộ cũ (legacy, 18/11)](#bộ-cũ-legacy-1811), không còn dùng.
+6 hình dưới đây là **thiết kế hiện hành**, tất cả là **PNG tĩnh**; các hình cũ hơn nằm ở mục [Bộ cũ (legacy, 18/11)](#bộ-cũ-legacy-1811), không còn dùng.
 
-**Style chung của cả 5 hình** (theo feedback của Long, chi tiết ở [`diagram-drawing-guide.md`](diagram-drawing-guide.md) mục *Editorial style*):
+Mỗi mũi tên có nhãn của cả 6 hình có một dòng trong [`architecture-arrows.md`](architecture-arrows.md) (hình · nhãn đúng chữ · từ · tới · mang gì · khi nào); hình không đánh số, bảng đó là chỗ tra.
+
+**Style chung của cả 6 hình** (theo feedback của Long, chi tiết ở [`diagram-drawing-guide.md`](diagram-drawing-guide.md) mục *Editorial style*):
 
 - **Card trong suốt, chỉ có icon**: mỗi tool = logo thật (hoặc icon nét mảnh cho storage / server / người) + **tên đậm** + **caption mono** ngắn. Không có ô nền trắng, không đổ bóng sau icon. Chỉ **lane / zone** có nền màu rất nhạt để gom nhóm.
 - **Mũi tên ghi hành động**: nhãn chữ in hoa ngay trên đường (`OPEN PR`, `SCAN IMAGE`, `TRIGGER RETRAIN`, `WRITE IF PASS`…), không đánh số thứ tự. Màu theo ngữ nghĩa: xám = hành động / điều khiển, xanh dương = dữ liệu / traffic, cam đậm = vòng drift, đứt nét = pull / schedule / hỗ trợ.
-- **Người dùng thật + phân quyền Keycloak** (overview, medallion, drift loop): mỗi persona (Data scientist ở đầu luồng train, Data engineer, Data analyst, ML engineer, API client, Admin) có **role chip** đúng tên role Keycloak; Engineer push code mang chip xám `GitHub PR` vì đi qua GitHub chứ không qua Keycloak. Một **đường SSO chấm cam** chạy ngang và một **bảng KEYCLOAK ROLES** dưới hình ghi rõ mỗi role mở được gì. Delivery flow và roadmap không có người dùng Keycloak nên không có hai phần này.
+- **Người dùng thật + phân quyền Keycloak** (overview, medallion, drift loop): mỗi persona (Data scientist ở đầu luồng train, Data engineer, Data analyst, ML engineer, API client, Admin) có **role chip** đúng tên role Keycloak; Engineer push code mang chip xám `GitHub PR` vì đi qua GitHub chứ không qua Keycloak. Một **đường SSO chấm cam** chạy ngang và một **bảng KEYCLOAK ROLES** dưới hình ghi rõ mỗi role mở được gì. Delivery flow và roadmap không có người dùng Keycloak nên không có hai phần này; deployment view chỉ có persona Admin (chip `admin`) ở đầu đường Tailscale.
 - Không mũi tên cắt qua chữ: mọi nhãn có nền giấy che đường kẻ; tên và caption không chồng nhau.
 - Font Geist / Geist Mono / Instrument Serif, nền giấy `#f5f5f5`, legend strip ở cuối hình (trừ delivery flow, chỉ có một loại mũi tên chính).
 
@@ -61,7 +65,20 @@ Một trục dọc: Engineers → `OPEN PR` GitHub → `RUN CI` GitHub Actions �
 
 Hàng phase trái → phải, mỗi phase = icon + ID + 2–4 dòng caption; mũi tên ghi **thứ phase đó bàn giao** (`A1 SIGNED OFF`, `CLUSTER UP`, `TELEMETRY ON`, `CLUSTER HARDENED`, `GOLD READY`, `MODEL SIGNED`, `CANARY LIVE`, `LOOP CLOSED`): P0 → T0a → T6a → T0b → T1 → T2 → T3 → **T4 (milestone, tên màu cam)** → T6b. T1 / T2 / T3 / T6b có mũi tên đứt `OPT IN` xuống lane **-EXT** (DATA-STREAM · DATA-GOV · DATA-EXT · TRAIN-EXT · SERVE-EXT · OBS-EXT · SEC-EXT · remote GPU lane). Hình không ghi số ngày / thời lượng.
 
-### 0.6 Render lại
+### 0.6 Deployment view — cái gì chạy ở đâu
+
+![What runs where: host, cluster namespaces, outside](diagrams/v3/v3-06-deployment.png)
+
+Ba lớp lồng nhau, hai khung đứt nét là ranh giới thật:
+
+- **Ngoài máy** (hàng trên): Admin (chip `admin`), GitHub → `RUN CI` → GitHub Actions → `PUSH IF CLEAN` → GHCR, và Cloudflare Tunnel (chỉ khi demo, mặc định tắt). Cluster chỉ gọi ra: `PULL MANIFESTS` (GitHub → Argo CD), `PULL IMAGES` (GHCR → cluster), không có cổng inbound mặc định.
+- **Host** (khung ngoài, cột trái): Tailscale (`VPN LOGIN` → `ADMIN ACCESS`), Dev tools (`BOOTSTRAP ONCE`), Docker (build + test image local, không phải runtime của cluster), Local GPU (`ONE GPU TENANT` → train step), Fast disk (`LATENCY STATE`) và Large disk (`BULK DATA`).
+- **k3s cluster** (khung trong), mỗi lane là một namespace. Lane nền đặc, viền liền = namespace **đã có trong git** (`bootstrap/`, `apps/`): `argocd`, `cert-manager`, `istio-system`, `istio-ingress` (Gateway `ClusterIP :8080`, `ROUTE /DETECT` sang FastAPI), `face-detection`, `observability` (profile `telemetry`, mặc định tắt); `kube-system` là của k3s. Lane viền chấm = namespace **dự kiến**, tên chốt khi làm phase đó: `kyverno`, `keycloak` (profile SEC), `argo`, `mlflow`, `kserve`, `data`. Dưới các lane: k3s server (một node, containerd, `local-path`) và restic.
+- **Rời khỏi máy** (hàng dưới): VPS nhận `NIGHTLY BACKUP` từ restic; Remote GPU và Colab chỉ `FILE HANDOFF` vào MLflow, không có đường mạng vào cluster.
+
+"In git" nghĩa là manifest đã được định nghĩa, không phải đang chạy: trạng thái cài thật trên cluster xem ở [`plan.md`](plan.md) mục Tiến độ. Các điểm **(dự kiến)**, hình ghi đúng là chưa chốt: tên mọi namespace viền chấm; namespace của restic; đường truyền restic tới VPS; nơi chạy connector của Cloudflare Tunnel; việc tách state sang Fast disk / Large disk là quy tắc của plan, chưa đo trên cluster. Các node ghi `T0b` / `T3` / `T4 planned` nằm trong namespace đã có nhưng bản thân chúng chưa được dựng.
+
+### 0.7 Render lại
 
 Generator Python tự chứa (đọc `assets/template.html` + `references/primitive-icons.md` của skill diagram-design — repo `cathrynlavery/diagram-design` commit `795eec4`, thư mục `skills/diagram-design` —, icon PNG ở `docs/reviews/readme-diagrams/icons/`, ghi HTML rồi chụp PNG bằng Chrome headless ở scale 2):
 
@@ -72,6 +89,7 @@ Generator Python tự chứa (đọc `assets/template.html` + `references/primit
 | v3-03 drift loop | `docs/reviews/readme-diagrams/v3_03_drift.py` | `v3-03-drift-retrain-canary.{png,svg}` |
 | v3-04 roadmap | `docs/reviews/readme-diagrams/v3_04_roadmap.py` | `v3-04-roadmap-phases.{png,svg}` |
 | v3-05 delivery flow | `docs/reviews/readme-diagrams/flow.py` | HTML (+ PNG chụp riêng) |
+| v3-06 deployment view | `docs/reviews/readme-diagrams/v3_06_deployment.py` | `v3-06-deployment.{png,svg}` |
 
 ```bash
 D=docs/reviews/readme-diagrams
@@ -83,6 +101,8 @@ python3 $D/v3_02_medallion.py <diagram-design-skill-dir> $D/icons $D/out newplan
 ---
 
 ## 2. Namespace + baseline
+
+Hình: [0.6 Deployment view](#06-deployment-view--cái-gì-chạy-ở-đâu).
 
 Một node, ít namespace, mỗi namespace một domain. Đang có thật: `argocd`, `cert-manager`, `istio-system`, `istio-ingress`, `face-detection`, `observability` (profile telemetry). Dự kiến cho các phase sau (chốt khi làm): `kyverno`, `keycloak` (profile SEC), `data`, `argo`, `mlflow`, `kserve`. Danh sách chi tiết theo phase: các file `phase-t*.md`.
 
@@ -232,7 +252,8 @@ Hình: [0.5 Roadmap](#05-roadmap--9-phase-tới-vòng-drift-khép-kín). Thứ t
 - Plan v3 + thứ tự phase + tiến độ: [`plan.md`](plan.md)
 - Từng phase: [`phase-t0-platform-foundation.md`](phase-t0-platform-foundation.md) · [`phase-t1-data-pipeline.md`](phase-t1-data-pipeline.md) · [`phase-t2-ml-platform.md`](phase-t2-ml-platform.md) · [`phase-t3-serving.md`](phase-t3-serving.md) · [`phase-t4-drift-retrain-loop.md`](phase-t4-drift-retrain-loop.md) · [`phase-t5-rag-llm.md`](phase-t5-rag-llm.md) (RAG-EXT) · [`phase-t6-observability-security.md`](phase-t6-observability-security.md)
 - Quy tắc vẽ (gồm mục *Editorial style*): [`diagram-drawing-guide.md`](diagram-drawing-guide.md)
-- Sơ đồ hiện hành: [`diagrams/v3/`](diagrams/v3/) (5 hình PNG ở mục 0)
+- Sơ đồ hiện hành: [`diagrams/v3/`](diagrams/v3/) (6 hình PNG ở mục 0)
+- Bảng mũi tên của 6 hình: [`architecture-arrows.md`](architecture-arrows.md)
 - Lịch sử (plan tháng 6/2026, không còn hiện hành): [`implementation-steps.md`](implementation-steps.md), [`researcher-260604-2213-mlops-l2-l3-stack-validation-report.md`](researcher-260604-2213-mlops-l2-l3-stack-validation-report.md)
 
 ---
