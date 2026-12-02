@@ -16,6 +16,8 @@ Nguồn index: runbook, README, báo cáo của chính project. Namespace riêng
 
 ## Tiêu chí xong (nếu làm)
 
+Ngoài core: khung bằng chứng của các phase core (số đo / screenshot / trang docs, xem [`plan.md`](plan.md)) **không áp** cho bài tập này. Ba dòng dưới giữ nguyên từ bản thiết kế.
+
 - [ ] Câu hỏi trong phạm vi trả lời có citation
 - [ ] Câu ngoài phạm vi bị từ chối
 - [ ] Trace có token counts, eval set cố định

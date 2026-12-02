@@ -27,6 +27,8 @@ Repo: `bootstrap/` (root chart, Application có sync-wave), `apps/` (values từ
 6. CI: test trong image (`--network none`), scan, lint chart, publish GHCR + cosign keyless chỉ trên `main`; action pin SHA.
 7. Bootstrap thật bằng Argo CD trên cluster, để Argo CD nhận lại các release đã cài tay.
 8. Exit test.
+9. **Preset profile cho máy ít RAM** (thêm 2026-12-02): file values mẫu bật/tắt nhóm component bằng `profiles.<tên>` của root chart (đã có `core`, `telemetry`), truyền qua `ROOT_EXTRA_VALUES`. Dự kiến 3 preset: `minimal` (chỉ `core`), `desk`, `lab`; đường dẫn dự kiến `bootstrap/profiles/<preset>.yaml`, chốt khi làm. Mỗi phase sau thêm cờ của nhóm mình vào preset. Tắt một nhóm thì Argo CD prune workload của nhóm đó.
+10. **Bảng UI / port** (thêm 2026-12-02): một bảng duy nhất trong `bootstrap/README.md` với cột *tên · URL hoặc port · truy cập qua đâu · user / secret lấy từ đâu*. T0a mở bảng với Argo CD và gateway; mỗi phase sau thêm dòng của mình. Bảng chỉ ghi **tên Secret và cách đọc**, không ghi giá trị.
 
 ### Trạng thái thật (đến 2026-11-24)
 
@@ -34,15 +36,45 @@ Repo: `bootstrap/` (root chart, Application có sync-wave), `apps/` (values từ
 - Bước 4 trên cluster: Istio ambient + gateway đã cài bằng helm tay từ values trong `apps/`; `curl` qua gateway trả boxes; Host lạ → 404; metric ztunnel báo `mutual_tls`.
 - Bước 7: mới chạy `DRY_RUN` (server dry-run nhận cả 7 Application). Chưa có Application nào thật.
 - Bước 8: chưa đạt.
+- Bước 9, 10: chưa làm (mới thêm vào plan 2026-12-02).
 - CI chạy trên GitHub: chưa có dữ liệu.
 - Việc mở trên host: lệnh `kubectl logs/exec` bị Forbidden (đã có script sửa cần quyền root, chưa xác nhận nguyên nhân); firewall host cần cho phép dải mạng pod/service.
 
 ### Tiêu chí xong
 
+Exit test:
+
 - [ ] Bootstrap trên cluster trắng → `curl` qua gateway trả boxes
 - [ ] Đổi `apps/face-detection/values.yaml` + push → pod mới < 10 phút, không `kubectl`
 - [x] Image chạy non-root, test trong image pass
 - [x] Request qua gateway là mTLS (ambient)
+- [ ] Mỗi preset profile bật lên được trên cluster trắng; tắt một nhóm thì workload của nhóm đó bị prune
+- [ ] Bảng UI / port có đủ dòng cho mọi UI đang chạy ở T0a
+
+Bằng chứng phải nộp khi đóng phase. Giá trị chỉ ghi sau khi đo thật trên cluster; file này không điền số dự kiến.
+
+| Số đo cần ghi | Cách đo |
+|---|---|
+| Thời gian bootstrap từ cluster trắng tới khi mọi Application `Synced` + `Healthy` | `time` quanh `WAIT=1 scripts/bootstrap-cluster.sh` |
+| Kết quả `curl` qua gateway: HTTP status, số box, thời gian phản hồi | lệnh smoke test trong `bootstrap/README.md`, thêm `-w '%{time_total}'` |
+| Thời gian từ `git push` (đổi `apps/**`) tới pod mới `Ready`, ngưỡng < 10 phút | giờ push so với `status.operationState.finishedAt` của Application và `status.startTime` của pod mới |
+| Số Application `Synced` + `Healthy` trên tổng số | `kubectl get applications -n argocd` |
+| RAM thật từng thành phần: Argo CD, istiod, istio-cni, ztunnel, gateway, face-detection | `kubectl top pod -A` khi cluster đã ổn định |
+| RAM node và RAM host còn trống với từng preset profile | `kubectl top node` và `free -m` trên host, mỗi preset một lần |
+| Thời gian và kết quả từng job CI (`test`, `charts`, `publish`) | trang run của GitHub Actions |
+
+Screenshot cần chụp:
+
+- Argo CD UI: cây app-of-apps, mọi Application `Synced` + `Healthy`.
+- Argo CD UI: lịch sử sync của commit đổi `apps/face-detection/values.yaml`.
+- GitHub Actions: một run xanh đủ các job.
+- Terminal: `curl` qua gateway trả JSON có boxes.
+
+Trang docs cần viết:
+
+- `bootstrap/README.md`: runbook bootstrap từ cluster trắng theo đúng lần chạy thật, mục preset profile, bảng UI / port.
+- README từng thành phần core: ghi RAM đo thật.
+- `README.md` gốc, mục Status: chỉ thêm các số đã đo ở bảng trên.
 
 ## T0b — Kyverno CEL, mTLS STRICT, sealed-secrets, Keycloak
 
@@ -65,9 +97,33 @@ Repo: `bootstrap/` (root chart, Application có sync-wave), `apps/` (values từ
 
 ### Tiêu chí xong
 
+Exit test:
+
 - [ ] Image không ký bị từ chối lúc admission
 - [ ] SSO đăng nhập được với ít nhất 2 role, mỗi role chỉ thấy phần được phép
 - [ ] Key sealed-secrets đã backup offline
+
+Bằng chứng phải nộp khi đóng phase. Giá trị chỉ ghi sau khi đo thật trên cluster; file này không điền số dự kiến.
+
+| Số đo cần ghi | Cách đo |
+|---|---|
+| Số vi phạm policy ở chế độ audit, ngay trước khi chuyển enforce | đếm kết quả `fail` trong `kubectl get policyreport -A` |
+| Kết quả admission của một image không ký và một image đã ký | `kubectl run` với từng image, chép nguyên thông báo của API server |
+| Kết quả gọi plaintext từ pod ngoài mesh vào workload sau khi bật STRICT | `curl` từ pod không gắn nhãn ambient, ghi HTTP status hoặc lỗi kết nối |
+| Với mỗi role đã thử: UI nào mở được, UI nào bị chặn | đăng nhập từng role, ghi HTTP status của từng UI |
+| Bản backup key sealed-secrets dùng được | so fingerprint của key backup với key trong cluster; giải mã thử một SealedSecret bằng key backup |
+| RAM thật của Kyverno, sealed-secrets, Keycloak | `kubectl top pod` ở từng namespace |
+
+Screenshot cần chụp:
+
+- Thông báo từ chối admission của image không ký.
+- Keycloak: danh sách 6 role của realm.
+- Grafana và Argo CD sau khi đăng nhập SSO bằng 2 role khác nhau (4 ảnh).
+
+Trang docs cần viết:
+
+- Runbook hardening (dự kiến `runbooks/hardening.md`): policy nào đang enforce, cách backup và restore key sealed-secrets, cách thêm user / role.
+- Bảng UI / port: thêm Keycloak; cột secret trỏ sang sealed-secrets.
 
 ## Bài tập tùy chọn
 

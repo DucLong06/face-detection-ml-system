@@ -27,9 +27,35 @@ Ghi chú từ spike: S4 đã cho thấy KServe tự tạo HTTPRoute và weight 9
 
 ## Tiêu chí xong
 
+Exit test:
+
 - [ ] Đổi weight thấy trên Grafana
 - [ ] p95 trong pod (qua gateway, CPU request thật) < 60 ms @640
 - [ ] Feature log có trên S3 theo giờ
+
+Bằng chứng phải nộp khi đóng phase. Giá trị chỉ ghi sau khi đo thật trên cluster; file này không điền số dự kiến.
+
+| Số đo cần ghi | Cách đo |
+|---|---|
+| p50 / p95 / p99 latency qua gateway @640, ở mức đồng thời 1 và ở một mức cao hơn | công cụ load test (chốt khi làm), đối chiếu histogram `http_request_duration_seconds` |
+| Thời gian inference trong pod | histogram `face_detection_inference_duration_seconds` |
+| Tỉ lệ request thực tế stable / candidate với mỗi weight đã đặt | đếm trên N request như spike S4, đối chiếu PromQL theo backend |
+| Tỉ lệ lỗi dưới tải | `http_requests_total` theo `status` |
+| CPU và RAM thật của predictor so với `requests` đã đặt | `kubectl top pod` trong lúc load test |
+| Số feature row trên S3 mỗi giờ so với số request cùng giờ | đếm dòng Parquet, so với `http_requests_total` |
+| Mirroring: số request candidate nhận được so với stable | PromQL theo backend trong lúc bật mirror |
+
+Screenshot cần chụp:
+
+- Grafana: dashboard theo backend, trước và sau khi đổi weight.
+- Terminal: `kubectl get inferenceservice`, hai IS ở trạng thái Ready.
+- Danh sách object feature log theo giờ trên S3.
+
+Trang docs cần viết:
+
+- Runbook serving (dự kiến `runbooks/serving.md`): đổi weight, bật / tắt mirroring, rollback tay.
+- Mô tả schema feature row.
+- Bảng UI / port: cập nhật nếu có UI mới.
 
 ## Bài tập tùy chọn
 

@@ -58,8 +58,9 @@ Hình chi tiết (PNG tĩnh, thư mục [`diagrams/v3/`](diagrams/v3/)):
 | Vòng drift → retrain → canary (T4) | [`v3-03-drift-retrain-canary.png`](diagrams/v3/v3-03-drift-retrain-canary.png) |
 | Lộ trình phase | [`v3-04-roadmap-phases.png`](diagrams/v3/v3-04-roadmap-phases.png) |
 | Delivery flow | [`v3-05-delivery-flow.png`](diagrams/v3/v3-05-delivery-flow.png) |
+| Deployment view (cái gì chạy ở đâu) | [`v3-06-deployment.png`](diagrams/v3/v3-06-deployment.png) |
 
-Giải thích từng hình: [`README.md`](README.md) mục 0.
+Giải thích từng hình: [`README.md`](README.md) mục 0. Từng mũi tên của 6 hình (từ đâu, tới đâu, mang gì, khi nào): [`architecture-arrows.md`](architecture-arrows.md).
 
 ## Profile: CORE và on-demand
 
@@ -106,6 +107,27 @@ Thứ tự sau A1. Cột thời lượng là ước lượng của bản thiết
 | (T5) | RAG-EXT | tùy chọn, **không thuộc core** | — | — | [T5](phase-t5-rag-llm.md) |
 
 Các bài tập `-EXT` làm sau phase core tương ứng, không chặn phase nào.
+
+## Thế nào là xong: exit test + bằng chứng
+
+Quy ước (chốt 2026-12-02): thư mục `newplans/` ghi **sẽ làm gì và thế nào là xong**; `README.md` gốc của repo chỉ ghi **kết quả đã đo**. Không file nào điền số dự kiến. Ngưỡng trong exit test (ví dụ `< 10 phút`, `< 60 ms`) là điều kiện đạt, không phải kết quả.
+
+Một phase chỉ đóng khi exit test đạt **và** có đủ ba loại bằng chứng: (a) số đo thật, ghi kèm cách đo; (b) screenshot UI; (c) trang docs. Danh sách đầy đủ nằm ở mục "Tiêu chí xong" của từng file phase; bảng dưới chỉ tóm tắt.
+
+| Phase | Số đo chính cần ghi | Screenshot | Trang docs | Chi tiết |
+|---|---|---|---|---|
+| P0 | kết quả từng spike S1–S6 và số đo của spike đó | không yêu cầu | báo cáo từng spike (local) + bảng spike ở mục Tiến độ | đã có, xem [Tiến độ](#tiến-độ-hiện-tại-đến-2026-11-24) |
+| T0a | thời gian bootstrap cluster trắng; thời gian push → pod mới; RAM từng thành phần và theo từng preset profile; thời gian CI | Argo CD (app tree, lịch sử sync), GitHub Actions, `curl` trả boxes | `bootstrap/README.md`: runbook, preset profile, bảng UI / port | [T0](phase-t0-platform-foundation.md) |
+| T6a | số trace trên số request; độ trễ log; thời gian alert test; target `up`; gauge GPU khớp `nvidia-smi`; RAM | Grafana, Jaeger, Loki qua Grafana, Alertmanager, Prometheus Targets | README nhóm telemetry; script sinh secret | [T6](phase-t6-observability-security.md) |
+| T0b | số vi phạm ở chế độ audit; kết quả admission image ký / không ký; kết quả plaintext sau STRICT; ma trận role × UI | thông báo từ chối admission, Keycloak roles, UI sau khi SSO bằng 2 role | runbook hardening | [T0](phase-t0-platform-foundation.md) |
+| T1 | số dòng từng tầng và số dòng bị gate loại; kết quả GX; thời gian job; time-travel theo snapshot id; dung lượng object | lakeFS, Argo Workflows (run xanh + run bị gate chặn), kết quả GX | runbook data pipeline; schema 3 tầng | [T1](phase-t1-data-pipeline.md) |
+| T2 | mAP50 challenger so với champion; thời gian train; vRAM đỉnh; kết quả `cosign verify-blob`; lineage tags | MLflow run + registry, DAG train, Grafana GPU | runbook training; model card | [T2](phase-t2-ml-platform.md) |
+| T3 | p50 / p95 / p99 qua gateway; tỉ lệ traffic thực tế theo weight; tỉ lệ lỗi; số feature row so với số request | Grafana theo backend trước / sau đổi weight, hai IS Ready, feature log trên S3 | runbook serving; schema feature row | [T3](phase-t3-serving.md) |
+| **T4 ★** | thời gian tiêm drift → alert; cycle time từng chặng; drift score trước / sau; số đo canary; thời gian rollback | Grafana drift, Alertmanager firing, DAG ở bước suspend, alias `@champion`, traffic 95/5 → 100, lần rollback | runbook vòng drift; báo cáo hai lần chạy | [T4](phase-t4-drift-retrain-loop.md) |
+| T6b | thời gian + dung lượng backup; `restic check`; thời gian restore drill; số run MLflow trước / sau restore | Grafana drift + GPU, MLflow sau restore, `restic snapshots` | runbook backup / restore | [T6](phase-t6-observability-security.md) |
+| (T5) | ngoài core, không áp khung này | — | — | [T5](phase-t5-rag-llm.md) |
+
+Ba việc thêm cùng đợt này: **preset profile cho máy ít RAM** và **bảng UI / port** (mở ở T0a, mỗi phase sau bổ sung), **script sinh secret ngẫu nhiên vào file env đã gitignore** (T6a, lúc cần secret đầu tiên). Trang docs được commit nằm cạnh code (`bootstrap/README.md`, README từng thành phần) hoặc trong thư mục runbook (dự kiến `runbooks/`, chốt khi viết trang đầu); `docs/` chỉ để local.
 
 ## Quyết định đã khóa
 

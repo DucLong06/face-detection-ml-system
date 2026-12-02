@@ -26,9 +26,37 @@ Train image có PyTorch pin cứng (dòng wheel cuối còn hỗ trợ GPU local
 
 ## Tiêu chí xong
 
+Exit test:
+
 - [ ] Một run → ONNX đã ký, đăng ký `@challenger`, đủ lineage tags
 - [ ] Đo vRAM thật khi train trên WIDER FACE (spike S1 chỉ chạy dataset 4 ảnh)
 - [ ] Import được một run từ thư mục handoff
+
+Bằng chứng phải nộp khi đóng phase. Giá trị chỉ ghi sau khi đo thật trên cluster; file này không điền số dự kiến.
+
+| Số đo cần ghi | Cách đo |
+|---|---|
+| mAP50 và mAP50-95 của challenger và của champion trên cùng tập val cố định của Gold | metric của run trong MLflow |
+| Thời gian train một run và thời gian cả workflow | thời lượng run trong MLflow, `argo get` |
+| vRAM đỉnh khi train trên WIDER FACE | giá trị lớn nhất của `gpu_memory_used_mebibytes` trong khoảng thời gian run, đối chiếu `nvidia-smi` |
+| Số trial Optuna đã chạy và tham số của trial tốt nhất | study của Optuna, ghi vào MLflow |
+| Kết quả kiểm chữ ký của file ONNX | `cosign verify-blob`, chép nguyên output |
+| Bốn lineage tag của run: `git_sha`, `lakefs_commit`, `iceberg_snapshot_id`, image digest | đọc tag qua MLflow API |
+| Run import từ handoff có tag `executed_on` và metric khớp `manifest.json` | so run trong MLflow với file manifest |
+| RAM thật của MLflow | `kubectl top pod` |
+
+Screenshot cần chụp:
+
+- MLflow: trang một run, thấy metric và lineage tags.
+- MLflow registry: model với alias `@challenger`.
+- Argo Workflows UI: DAG của một run train xanh.
+- Grafana: GPU trong lúc train.
+
+Trang docs cần viết:
+
+- Runbook training (dự kiến `runbooks/training.md`): chạy train, đọc kết quả, import một run từ handoff.
+- Model card ngắn cho challenger: data snapshot, metric đã đo, giới hạn.
+- Bảng UI / port: thêm MLflow.
 
 ## Bài tập tùy chọn
 

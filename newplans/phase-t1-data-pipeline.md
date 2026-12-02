@@ -29,9 +29,38 @@ Ghi chú từ spike S3/S5: job cần ra internet (tải dataset) phải loại t
 
 ## Tiêu chí xong
 
+Exit test:
+
 - [ ] Gold query được và time-travel về snapshot cũ
 - [ ] Batch hỏng bị chặn ở gate 1, không vào Silver
 - [ ] Mỗi lần ingest có lakeFS commit + Iceberg snapshot id (dùng cho lineage ở T2)
+
+Bằng chứng phải nộp khi đóng phase. Giá trị chỉ ghi sau khi đo thật trên cluster; file này không điền số dự kiến.
+
+| Số đo cần ghi | Cách đo |
+|---|---|
+| Số dòng Bronze, Silver, Gold sau mỗi lần chạy; số dòng bị loại ở từng gate | `count(*)` bằng DuckDB trên từng bảng, đối chiếu log của job |
+| Số expectation pass / fail của GX #1 và GX #2 | file kết quả validation của GX |
+| Thời gian chạy từng job của CronWorkflow | `argo get` hoặc Argo Workflows UI |
+| Time-travel: `count(*)` ở snapshot hiện tại và ở một snapshot cũ, kèm hai snapshot id | query DuckDB với từng snapshot id |
+| lakeFS commit id và Iceberg snapshot id của mỗi lần ingest | `lakectl log` và metadata bảng qua PyIceberg |
+| Batch hỏng: số dòng vào gate 1 và số dòng Silver tăng thêm (phải bằng 0) | chạy job với batch hỏng cố ý, `count(*)` Silver trước và sau |
+| Dung lượng object trên SeaweedFS sau khi ingest WIDER FACE | tổng dung lượng bucket qua S3 API |
+| RAM thật từng pod namespace data | `kubectl top pod` |
+
+Screenshot cần chụp:
+
+- lakeFS UI: branch và commit của một lần ingest.
+- Argo Workflows UI: một run CronWorkflow xanh, và một run bị chặn ở gate 1.
+- Kết quả validation của GX (data docs hoặc JSON).
+- Terminal: query time-travel trên Gold.
+
+Trang docs cần viết:
+
+- README nhóm data (đường dẫn chốt cùng namespace): cách cài, RAM đo thật.
+- Runbook data pipeline (dự kiến `runbooks/data-pipeline.md`): ingest lại, xử lý khi batch bị gate chặn, cách time-travel.
+- Mô tả schema Bronze / Silver / Gold và danh sách expectation của hai gate.
+- Bảng UI / port: thêm lakeFS, SeaweedFS, Lakekeeper, Argo Workflows.
 
 ## Bài tập tùy chọn
 

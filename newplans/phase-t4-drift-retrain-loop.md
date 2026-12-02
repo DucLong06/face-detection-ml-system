@@ -43,10 +43,40 @@ Reproducibility: mỗi run MLflow mang `git_sha`, `lakefs_commit`, `iceberg_snap
 
 ## Tiêu chí xong
 
+Exit test:
+
 - [ ] Drift tiêm vào → alert < 15 phút → retrain → canary 5% → duyệt → promote
 - [ ] Lần chạy thứ 2 rollback đúng
 - [ ] Ghi cycle time của cả vòng
 - [ ] Run retrain có đủ lineage tags
+
+Bằng chứng phải nộp khi đóng phase. Giá trị chỉ ghi sau khi đo thật trên cluster; file này không điền số dự kiến.
+
+| Số đo cần ghi | Cách đo |
+|---|---|
+| Thời gian từ lúc bắt đầu tiêm drift tới khi `FaceDriftHigh` firing, ngưỡng < 15 phút | giờ khởi động drift injector so với `startsAt` của alert trong Alertmanager |
+| Cycle time cả vòng, tách từng chặng: alert → workflow chạy, train, eval gate, canary, chờ duyệt, promote | timestamp bắt đầu / kết thúc từng node của workflow (`argo get -o json`) |
+| Drift score trước và sau khi tiêm | gauge drift score trên Pushgateway (tên metric chốt khi làm), xem qua Prometheus |
+| mAP50 của challenger và của champion tại eval gate | metric của run retrain trong MLflow |
+| Tỉ lệ lỗi và p95 của candidate ở bước analyze | chính câu PromQL mà bước analyze dùng |
+| Tỉ lệ traffic thực tế ở canary 5% | PromQL theo backend |
+| Lần chạy 2: thời gian từ lúc stop tới khi traffic về hết stable | giờ stop workflow so với giờ commit revert được Argo CD sync |
+| Bốn lineage tag của run retrain | đọc tag qua MLflow API |
+
+Screenshot cần chụp:
+
+- Grafana: dashboard drift, score vượt ngưỡng.
+- Alertmanager: `FaceDriftHigh` ở trạng thái firing.
+- Argo Workflows UI: DAG dừng ở bước suspend, và DAG sau khi resume.
+- MLflow registry: alias `@champion` sau promote.
+- Grafana: traffic chuyển từ 95/5 sang 100.
+- Lần chạy 2: DAG đi nhánh rollback, kèm commit revert trên GitHub.
+
+Trang docs cần viết:
+
+- Runbook vòng drift (dự kiến `runbooks/drift-loop.md`): chạy lại vòng bằng drift injector, duyệt / từ chối, xử lý khi chuỗi alert → event → workflow gãy.
+- Báo cáo hai lần chạy (promote và rollback) với cycle time đã đo.
+- `README.md` gốc: kết quả vòng drift, chỉ số đã đo.
 
 ## Bài tập tùy chọn
 
