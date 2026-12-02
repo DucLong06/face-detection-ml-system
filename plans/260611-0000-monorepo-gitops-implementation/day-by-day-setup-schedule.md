@@ -1,3 +1,5 @@
+> **LỊCH SỬ — trước plan v3, không còn hiện hành.** Thư mục này là plan tháng 6/2026 (cluster nhiều node, Kubeflow full, admin UI qua VPN). Plan v3 (single-node k3s local, A1 duyệt 2026-11-18) đã thay thế nó: xem [`newplans/plan.md`](../../newplans/plan.md). Giữ lại để tham khảo, không làm theo.
+
 # Day-by-Day Setup Schedule — face-detect MLOps (self-build, CPU-first)
 
 > Bạn làm tay từng ngày (~1 đơn vị/ngày, max delay 1 ngày), báo kết quả → tôi viết guide JIT cho ngày kế.
