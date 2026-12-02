@@ -183,7 +183,7 @@ Hình: [`v3-06-deployment.png`](diagrams/v3/v3-06-deployment.png) · generator [
 | 3 | `PUSH IF CLEAN` | GitHub Actions | GHCR | Đẩy image đã scan sạch, ký cosign keyless | trên `main`, sau scan sạch |
 | 4 | `PULL MANIFESTS` | GitHub | Argo CD (namespace `argocd`) | Argo CD kéo manifest từ git, chiều outbound (đứt nét) | khi có commit mới trên git |
 | 5 | `PULL IMAGES` | GHCR | k3s server trên host | containerd của k3s kéo image, chiều outbound (đứt nét) | khi workload cần image |
-| 6 | `ADMIN ACCESS` | Admin (chip `admin`), xuyên qua thanh Tailscale | Argo CD | Admin vào UI quản trị (Argo CD, Keycloak, policy); chỉ qua Tailscale | mỗi khi admin vào UI quản trị |
+| 6 | `ADMIN ACCESS` | Admin (chip `admin`), xuyên qua thanh Tailscale | Argo CD | Admin vào UI Argo CD (app-of-apps, profile flags); chỉ qua Tailscale. Hình không vẽ đường admin tới Keycloak hay policy | mỗi khi admin vào UI Argo CD |
 | 7 | `SCHEDULE INGEST` | Data engineer (chip `data-engineer`), xuyên qua thanh Tailscale | thanh Argo Workflows (namespace `argo`) | Đặt lịch ingest và job data (CronWorkflow) | chưa chốt (lịch CronWorkflow chưa ghi trong plan) |
 | 8 | `LAUNCH TRAINING` | Data scientist (chip `data-scientist`), xuyên qua thanh Tailscale | thanh Argo Workflows | Khởi chạy workflow train (kèm Optuna trials) | thủ công, do Data scientist |
 | 9 | `APPROVE PROMOTE` | ML engineer (chip `ml-engineer`), xuyên qua thanh Tailscale | thanh Argo Workflows | Resume / stop bước `suspend` của workflow retrain (human gate) | mỗi lần retrain, sau khi canary được phân tích (A12) |
