@@ -30,7 +30,7 @@ Repo: `bootstrap/` (root chart, Application có sync-wave), `apps/` (values từ
 
 ### Việc thêm (2026-12-02, không thuộc exit test)
 
-Hai việc dưới đây là task và bằng chứng tài liệu của T0a, không là điều kiện đóng T0a. Kiểm tra một nhóm bật lên rồi bị prune khi tắt được làm ở [T6a](phase-t6-observability-security.md), lúc có nhóm bật/tắt đầu tiên (`telemetry`).
+Hai việc dưới đây là task của T0a nhưng không thêm dòng nào vào exit test. Đầu ra của chúng (mục preset profile và bảng UI / port trong `bootstrap/README.md`) vẫn thuộc bằng chứng «Trang docs cần viết» ở mục Tiêu chí xong. Kiểm tra một nhóm bật lên rồi bị prune khi tắt được làm ở [T6a](phase-t6-observability-security.md), lúc có nhóm bật/tắt đầu tiên (`telemetry`).
 
 1. **Preset profile cho máy ít RAM**: file values mẫu bật/tắt nhóm component bằng `profiles.<tên>` của root chart (đã có `core`, `telemetry`), truyền qua `ROOT_EXTRA_VALUES`. Dự kiến 3 preset: `minimal` (chỉ `core`), `desk`, `lab`; đường dẫn dự kiến `bootstrap/profiles/<preset>.yaml`, chốt khi làm. Mỗi phase sau thêm cờ của nhóm mình vào preset. Tắt một nhóm thì Argo CD prune workload của nhóm đó.
 2. **Bảng UI / port**: một bảng duy nhất trong `bootstrap/README.md` với cột *tên · URL hoặc port · truy cập qua đâu · user / secret lấy từ đâu*. T0a mở bảng với Argo CD và gateway; mỗi phase sau thêm dòng của mình. Bảng chỉ ghi **tên Secret và cách đọc**, không ghi giá trị.
