@@ -319,13 +319,15 @@ Bộ chuẩn: `diagrams/v3/v3-01-overview-editorial.{html,png}` và `diagrams/v3
 5. **Không mũi tên cắt đè chữ**: nhãn có nền giấy che đường kẻ; tên / caption các node không chồng nhau.
 6. **Icon stroke đồng bộ** bộ chuẩn (icon `server` nét mảnh cho node máy chủ, `bucket` cho tầng storage, `user` cho người); logo thật cho tool.
 
-Generator Python (local, `docs/` không commit):
+Generator Python, commit cùng hình trong [`diagrams/src/`](diagrams/src/) (icon PNG ở `diagrams/src/icons/`):
 
-- `docs/reviews/readme-diagrams/overview.py` → v3-01 overview
-- `docs/reviews/readme-diagrams/flow.py` → v3-05 delivery flow
-- `docs/reviews/readme-diagrams/v3_02_medallion.py` → v3-02 data medallion
-- `docs/reviews/readme-diagrams/v3_03_drift.py` → v3-03 drift / retrain / canary
-- `docs/reviews/readme-diagrams/v3_04_roadmap.py` → v3-04 roadmap
-- `docs/reviews/readme-diagrams/v3_06_deployment.py` → v3-06 deployment view
+- [`diagrams/src/overview.py`](diagrams/src/overview.py) → v3-01 overview
+- [`diagrams/src/flow.py`](diagrams/src/flow.py) → v3-05 delivery flow
+- [`diagrams/src/v3_02_medallion.py`](diagrams/src/v3_02_medallion.py) → v3-02 data medallion
+- [`diagrams/src/v3_03_drift.py`](diagrams/src/v3_03_drift.py) → v3-03 drift / retrain / canary
+- [`diagrams/src/v3_04_roadmap.py`](diagrams/src/v3_04_roadmap.py) → v3-04 roadmap
+- [`diagrams/src/v3_06_deployment.py`](diagrams/src/v3_06_deployment.py) → v3-06 deployment view
+
+Trong hình có nhiều node, mỗi node phải có ít nhất một mũi tên có nhãn. Ngoại lệ duy nhất là kệ "shared platform" (tối đa 4 node nền, ghi rõ quan hệ bằng một câu). Generator v3-06 tự đếm điều này sau mỗi lần render.
 
 Mỗi mũi tên có nhãn phải có một dòng trong [`architecture-arrows.md`](architecture-arrows.md); thêm hoặc đổi nhãn trên hình thì sửa bảng đó cùng commit.

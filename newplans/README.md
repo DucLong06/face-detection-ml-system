@@ -67,36 +67,41 @@ Hàng phase trái → phải, mỗi phase = icon + ID + 2–4 dòng caption; mũ
 
 ### 0.6 Deployment view — cái gì chạy ở đâu
 
-![What runs where: host, cluster namespaces, outside](diagrams/v3/v3-06-deployment.png)
+![What runs where, and who gets in: host, namespaces, people](diagrams/v3/v3-06-deployment.png)
 
-Ba lớp lồng nhau, hai khung đứt nét là ranh giới thật:
+Hình trả lời ba câu: cái gì chạy ở đâu, ai vào bằng đường nào, thứ gì chảy giữa các namespace. Hai khung đứt nét là ranh giới thật (host, k3s cluster); mỗi lane trong cluster là một namespace.
 
-- **Ngoài máy** (hàng trên): Admin (chip `admin`), GitHub → `RUN CI` → GitHub Actions → `PUSH IF CLEAN` → GHCR, và Cloudflare Tunnel (chỉ khi demo, mặc định tắt). Cluster chỉ gọi ra: `PULL MANIFESTS` (GitHub → Argo CD), `PULL IMAGES` (GHCR → cluster), không có cổng inbound mặc định.
-- **Host** (khung ngoài, cột trái): Tailscale (`VPN LOGIN` → `ADMIN ACCESS`), Dev tools (`BOOTSTRAP ONCE`), Docker (build + test image local, không phải runtime của cluster), Local GPU (`ONE GPU TENANT` → train step), Fast disk (`LATENCY STATE`) và Large disk (`BULK DATA`).
-- **k3s cluster** (khung trong), mỗi lane là một namespace. Lane nền đặc, viền liền = namespace **đã có trong git** (`bootstrap/`, `apps/`): `argocd`, `cert-manager`, `istio-system`, `istio-ingress` (Gateway `ClusterIP :8080`, `ROUTE /DETECT` sang FastAPI), `face-detection`, `observability` (profile `telemetry`, mặc định tắt); `kube-system` là của k3s. Lane viền chấm = namespace **dự kiến**, tên chốt khi làm phase đó: `kyverno`, `keycloak` (profile SEC), `argo`, `mlflow`, `kserve`, `data`. Dưới các lane: k3s server (một node, containerd, `local-path`) và restic.
-- **Rời khỏi máy** (hàng dưới): VPS nhận `NIGHTLY BACKUP` từ restic; Remote GPU và Colab chỉ `FILE HANDOFF` vào MLflow, không có đường mạng vào cluster.
+- **Người** (hàng trên, mỗi người một role chip): Admin, Data engineer, Data scientist, ML engineer và Data analyst đều đi xuyên thanh **Tailscale** trên host rồi cắt đường cam chấm `SSO LOGIN` dẫn về Keycloak, trước khi tới UI của mình: `ADMIN ACCESS` → Argo CD; `SCHEDULE INGEST`, `LAUNCH TRAINING`, `APPROVE PROMOTE` → thanh Argo Workflows; `VIEW DASHBOARDS` → Grafana. API client (role `user`) không qua Tailscale: `POST IMAGE` → Cloudflare Tunnel → `EXPOSE /DETECT` → Gateway, chỉ khi bật demo. Engineers (chip `GitHub PR`) chỉ chạm GitHub. Bảng **KEYCLOAK ROLES** cuối hình ghi đúng 6 role và nơi từng role đi vào.
+- **Ngoài máy** (cột trái): Engineers → `OPEN PR` → GitHub → `RUN CI` → GitHub Actions → `PUSH IF CLEAN` → GHCR. Cluster chỉ gọi ra: `PULL MANIFESTS` (GitHub → Argo CD), `PULL IMAGES` (GHCR → k3s server, vì containerd của k3s là thứ kéo image).
+- **Host** (khung ngoài): thanh Tailscale; Dev tools (`BOOTSTRAP ONCE` → Argo CD); Local GPU (`ONE GPU TENANT` → train step); k3s server (`KEEP DATA DIR` → Large disk: toàn bộ data dir của k3s nằm trên disk lớn, disk hệ thống không chứa data cluster).
+- **Tầng 1 của cluster** (UI + telemetry): `argocd`; `argo` (thanh Argo Workflows `RUN TRAIN STEPS` → train step, `RUN CRON JOBS` → data jobs); `observability` với đủ luồng: gpu-metrics → `GPU GAUGES` và Evidently → `DRIFT SCORE` vào Pushgateway → `SCRAPE` → Prometheus; OTel Collector → `LOGS` → Loki, → `TRACES` → Jaeger v2; Grafana `QUERY` cả ba nguồn; Prometheus + Alertmanager → `ALERT EVENT` → Argo Workflows (khởi động retrain); `keycloak`.
+- **Tầng 2** (data + serving): `mlflow` (train step → `REGISTER @CHALLENGER`; Remote GPU và Colab → `FILE HANDOFF`); `data`: data jobs → `REGISTER TABLES` → Lakekeeper → `STORE METADATA` → CloudNativePG, data jobs → `COMMIT INGEST` → lakeFS → `STORE OBJECTS` → SeaweedFS, Lakekeeper → `TRAIN ON SNAPSHOT` → train step, SeaweedFS → `HOURLY BATCH` → Evidently; **restic** nằm trong `data`, nhận `POSTGRES DUMP` từ CloudNativePG và `MLFLOW ARTIFACTS` từ SeaweedFS rồi `NIGHTLY BACKUP` → VPS; `face-detection`: Gateway → `ROUTE /DETECT` → FastAPI → `LOGS + TRACES` → OTel Collector, Gateway → `SPLIT BY WEIGHT` → stable + candidate → `LOG FEATURE ROW` → SeaweedFS; `istio-ingress` (Gateway `ClusterIP :8080`).
+- **Tầng 3** (dịch vụ toàn cluster): Kyverno `ADMIT SIGNED ONLY` và sealed-secrets `DECRYPT SECRETS` trỏ vào khung "mọi pod trong mọi namespace"; KServe `RECONCILE IS`; kệ `SHARED PLATFORM · ARROWS OMITTED` chứa đúng hai node không vẽ mũi tên: cert-manager (cert TLS cho webhook) và Istio ambient (mTLS giữa mọi pod).
+- **Rời khỏi máy** (hàng dưới): Remote GPU, Colab, VPS. Không có đường mạng nào từ đây vào cluster.
 
-"In git" nghĩa là manifest đã được định nghĩa, không phải đang chạy: trạng thái cài thật trên cluster xem ở [`plan.md`](plan.md) mục Tiến độ. Các điểm **(dự kiến)**, hình ghi đúng là chưa chốt: tên mọi namespace viền chấm; namespace của restic; đường truyền restic tới VPS; nơi chạy connector của Cloudflare Tunnel; việc tách state sang Fast disk / Large disk là quy tắc của plan, chưa đo trên cluster. Các node ghi `T0b` / `T3` / `T4 planned` nằm trong namespace đã có nhưng bản thân chúng chưa được dựng.
+Lane nền đặc, viền liền = namespace **đã có trong git** (`bootstrap/`, `apps/`): `argocd`, `cert-manager`, `istio-system`, `istio-ingress`, `face-detection`, `observability` (profile `telemetry`, mặc định tắt); `kube-system` là của k3s. Lane viền chấm = namespace **dự kiến**: `kyverno`, `keycloak` (profile SEC), `argo`, `mlflow`, `kserve`, `data`. "In git" nghĩa là manifest đã được định nghĩa, không phải đang chạy: trạng thái cài thật xem ở [`plan.md`](plan.md) mục Tiến độ. Các node ghi `T0b` / `T3` / `T4 planned` nằm trong namespace đã có nhưng bản thân chúng chưa được dựng.
+
+Các điểm **(dự kiến)** của hình (plan chưa chốt) và danh sách luồng có thật nhưng không vẽ: xem cuối mục v3-06 của [`architecture-arrows.md`](architecture-arrows.md#v3-06--deployment-view). Tóm tắt: tên namespace viền chấm; restic đặt trong `data`; data jobs và train step đặt trong `argo`; năm role vào UI qua Tailscale; SSO cho Argo Workflows; nơi chạy connector của Cloudflare Tunnel.
 
 ### 0.7 Render lại
 
-Generator Python tự chứa (đọc `assets/template.html` + `references/primitive-icons.md` của skill diagram-design — repo `cathrynlavery/diagram-design` commit `795eec4`, thư mục `skills/diagram-design` —, icon PNG ở `docs/reviews/readme-diagrams/icons/`, ghi HTML rồi chụp PNG bằng Chrome headless ở scale 2):
+Generator Python nằm trong [`diagrams/src/`](diagrams/src/) cùng thư mục icon PNG [`diagrams/src/icons/`](diagrams/src/icons/). Mỗi generator tự chứa: đọc `assets/template.html` + `references/primitive-icons.md` của skill diagram-design (repo `cathrynlavery/diagram-design` commit `795eec4`, thư mục `skills/diagram-design`, clone riêng ở ngoài repo), ghi HTML rồi chụp PNG bằng Chrome headless ở scale 2.
 
 | Hình | Generator | Output |
 |---|---|---|
-| v3-01 overview | `docs/reviews/readme-diagrams/overview.py` | HTML (+ PNG chụp riêng) |
-| v3-02 medallion | `docs/reviews/readme-diagrams/v3_02_medallion.py` | `v3-02-data-medallion.{png,svg}` |
-| v3-03 drift loop | `docs/reviews/readme-diagrams/v3_03_drift.py` | `v3-03-drift-retrain-canary.{png,svg}` |
-| v3-04 roadmap | `docs/reviews/readme-diagrams/v3_04_roadmap.py` | `v3-04-roadmap-phases.{png,svg}` |
-| v3-05 delivery flow | `docs/reviews/readme-diagrams/flow.py` | HTML (+ PNG chụp riêng) |
-| v3-06 deployment view | `docs/reviews/readme-diagrams/v3_06_deployment.py` | `v3-06-deployment.{png,svg}` |
+| v3-01 overview | [`diagrams/src/overview.py`](diagrams/src/overview.py) | HTML (+ PNG chụp riêng) |
+| v3-02 medallion | [`diagrams/src/v3_02_medallion.py`](diagrams/src/v3_02_medallion.py) | `v3-02-data-medallion.{png,svg}` |
+| v3-03 drift loop | [`diagrams/src/v3_03_drift.py`](diagrams/src/v3_03_drift.py) | `v3-03-drift-retrain-canary.{png,svg}` |
+| v3-04 roadmap | [`diagrams/src/v3_04_roadmap.py`](diagrams/src/v3_04_roadmap.py) | `v3-04-roadmap-phases.{png,svg}` |
+| v3-05 delivery flow | [`diagrams/src/flow.py`](diagrams/src/flow.py) | HTML (+ PNG chụp riêng) |
+| v3-06 deployment view | [`diagrams/src/v3_06_deployment.py`](diagrams/src/v3_06_deployment.py) | `v3-06-deployment.{png,svg}` |
 
 ```bash
-D=docs/reviews/readme-diagrams
-python3 $D/v3_02_medallion.py <diagram-design-skill-dir> $D/icons $D/out newplans/diagrams/v3
+S=newplans/diagrams/src
+python3 $S/v3_06_deployment.py <diagram-design-skill-dir> $S/icons <build-dir> newplans/diagrams/v3
 ```
 
-`docs/` không được commit (pre-commit hook giữ nó ở local), nên các generator chỉ có trên máy này. v3-01 và v3-05 render ra file HTML trung gian (`v3-01-overview-editorial.html`, `v3-05-delivery-flow.html` trong `diagrams/v3/`) rồi chụp thành PNG; hai file HTML đó chỉ là source render, tài liệu dùng PNG.
+`<build-dir>` là thư mục tạm cho HTML trung gian, để ngoài git. v3-02, v3-03, v3-04 nhận cùng bốn tham số; `overview.py` và `flow.py` nhận ba tham số đầu và chỉ ghi HTML (`v3-01-overview-editorial.html`, `v3-05-delivery-flow.html` trong `diagrams/v3/` là bản HTML đó, PNG chụp riêng). Riêng generator v3-06 tự kiểm sau khi render và in kết quả: số node không có mũi tên (phải bằng 0, trừ kệ shared platform), và kiểm hình học bằng bounding box chữ đo trong Chrome (đường đè chữ / icon, chữ chồng chữ, nhãn che viền lane, hai đường chồng nhau).
 
 ---
 
