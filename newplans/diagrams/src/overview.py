@@ -7,9 +7,11 @@ connectors, masked labels, legend strip) plus the repo drawing guide (zones as
 swimlanes, real tool logos, numbered badges, gate-on-transform, corridor rails).
 
 usage: overview.py <diagram-design-skill-dir> <icon-png-dir> <out-dir>
+env:   DIAGRAM_AVOID_RE  optional regex; logo PNGs are re-deflated until their base64 does not match it
 """
 import base64
 import io
+import os
 import pathlib
 import re
 import sys
@@ -28,6 +30,7 @@ TEMPLATE = (SKILL / "assets/template.html").read_text()
 ICONS_MD = (SKILL / "references/primitive-icons.md").read_text()
 
 used_icons = {}
+AVOID = re.compile(os.environ["DIAGRAM_AVOID_RE"], re.I) if os.environ.get("DIAGRAM_AVOID_RE") else None
 
 
 def stroke_icon(name):
@@ -60,9 +63,16 @@ def debg(im):
 def logo_def(key):
     if key not in used_icons:
         im = debg(Image.open(ICONS / f"{key}.png")).resize((96, 96), Image.LANCZOS)
-        buf = io.BytesIO()
-        im.save(buf, "PNG", optimize=True)
-        used_icons[key] = base64.b64encode(buf.getvalue()).decode()
+        # Same guard as v3_06_deployment.py: a text scan of the output also reads the base64 payload,
+        # so re-deflate a logo until its payload does not match DIAGRAM_AVOID_RE.
+        for opts in [dict(optimize=True)] + [dict(compress_level=n) for n in range(9, 0, -1)]:
+            buf = io.BytesIO()
+            im.save(buf, "PNG", **opts)
+            b64 = base64.b64encode(buf.getvalue()).decode()
+            if not (AVOID and AVOID.search(b64)):
+                break
+        assert not (AVOID and AVOID.search(b64)), key
+        used_icons[key] = b64
     return f"logo-{key}"
 
 
