@@ -83,7 +83,7 @@ Quy tắc tài nguyên:
 
 - **Desk mode** (IDE/browser mở): CORE + các nhóm ≤ 8 GiB. **Lab mode** (đóng app): CORE + các nhóm ≤ 14 GiB.
 - **vRAM budget**: một tenant GPU một lúc. Workflow retrain có bước `gpu-guard` dọn tenant GPU khác trước khi train. Embeddings / drift chạy CPU.
-- Disk: state cần độ trễ thấp (Postgres, Prometheus, k3s) ở disk nhanh; containerd, SeaweedFS, Loki, scratch ở disk lớn.
+- Disk: toàn bộ data dir của k3s (datastore, containerd, PV `local-path`, kubelet) nằm trên disk lớn; disk hệ thống nhanh không chứa data cluster vì không đủ dung lượng trống. Thiết kế gốc muốn state cần độ trễ thấp (Postgres, Prometheus) ở disk nhanh; việc đó CHƯA làm và cần StorageClass thứ hai. Chỉ xét lại (dự kiến) nếu số đo T1 / T6a cho thấy disk lớn quá chậm.
 - Mọi workload chỉ đặt `requests`, không đặt `limits`. Ghi RAM đo thật (`kubectl top`) vào README mỗi thành phần khi dựng.
 
 ## Lộ trình phase
@@ -117,8 +117,8 @@ Một phase chỉ đóng khi exit test đạt **và** có đủ ba loại bằng
 | Phase | Số đo chính cần ghi | Screenshot | Trang docs | Chi tiết |
 |---|---|---|---|---|
 | P0 | kết quả từng spike S1–S6 và số đo của spike đó | không yêu cầu | báo cáo từng spike (local) + bảng spike ở mục Tiến độ | đã có, xem [Tiến độ](#tiến-độ-hiện-tại-đến-2026-11-24) |
-| T0a | thời gian bootstrap cluster trắng; thời gian push → pod mới; RAM từng thành phần và theo từng preset profile; thời gian CI | Argo CD (app tree, lịch sử sync), GitHub Actions, `curl` trả boxes | `bootstrap/README.md`: runbook, preset profile, bảng UI / port | [T0](phase-t0-platform-foundation.md) |
-| T6a | số trace trên số request; độ trễ log; thời gian alert test; target `up`; gauge GPU khớp `nvidia-smi`; RAM | Grafana, Jaeger, Loki qua Grafana, Alertmanager, Prometheus Targets | README nhóm telemetry; script sinh secret | [T6](phase-t6-observability-security.md) |
+| T0a | thời gian bootstrap cluster trắng; thời gian push → pod mới; RAM từng thành phần, RAM node với preset hiện có; thời gian CI | Argo CD (app tree, lịch sử sync), GitHub Actions, `curl` trả boxes | `bootstrap/README.md`: runbook, preset profile, bảng UI / port | [T0](phase-t0-platform-foundation.md) |
+| T6a | số trace trên số request; độ trễ log; thời gian alert test; target `up`; gauge GPU khớp `nvidia-smi`; thời gian bật / prune nhóm `telemetry`; RAM | Grafana, Jaeger, Loki qua Grafana, Alertmanager, Prometheus Targets | README nhóm telemetry; script sinh secret | [T6](phase-t6-observability-security.md) |
 | T0b | số vi phạm ở chế độ audit; kết quả admission image ký / không ký; kết quả plaintext sau STRICT; ma trận role × UI | thông báo từ chối admission, Keycloak roles, UI sau khi SSO bằng 2 role | runbook hardening | [T0](phase-t0-platform-foundation.md) |
 | T1 | số dòng từng tầng và số dòng bị gate loại; kết quả GX; thời gian job; time-travel theo snapshot id; dung lượng object | lakeFS, Argo Workflows (run xanh + run bị gate chặn), kết quả GX | runbook data pipeline; schema 3 tầng | [T1](phase-t1-data-pipeline.md) |
 | T2 | mAP50 challenger so với champion; thời gian train; vRAM đỉnh; kết quả `cosign verify-blob`; lineage tags | MLflow run + registry, DAG train, Grafana GPU | runbook training; model card | [T2](phase-t2-ml-platform.md) |
@@ -127,7 +127,7 @@ Một phase chỉ đóng khi exit test đạt **và** có đủ ba loại bằng
 | T6b | thời gian + dung lượng backup; `restic check`; thời gian restore drill; số run MLflow trước / sau restore | Grafana drift + GPU, MLflow sau restore, `restic snapshots` | runbook backup / restore | [T6](phase-t6-observability-security.md) |
 | (T5) | ngoài core, không áp khung này | — | — | [T5](phase-t5-rag-llm.md) |
 
-Ba việc thêm cùng đợt này: **preset profile cho máy ít RAM** và **bảng UI / port** (mở ở T0a, mỗi phase sau bổ sung), **script sinh secret ngẫu nhiên vào file env đã gitignore** (T6a, lúc cần secret đầu tiên). Trang docs được commit nằm cạnh code (`bootstrap/README.md`, README từng thành phần) hoặc trong thư mục runbook (dự kiến `runbooks/`, chốt khi viết trang đầu); `docs/` chỉ để local.
+Ba việc thêm cùng đợt này: **preset profile cho máy ít RAM** và **bảng UI / port** được mở ở T0a dưới dạng task + tài liệu (không thuộc exit test T0a), mỗi phase sau bổ sung; việc bật / tắt profile và kiểm tra prune nằm trong exit test T6a. **Script sinh secret ngẫu nhiên vào file env đã gitignore** làm ở T6a, lúc cần secret đầu tiên. Trang docs được commit nằm cạnh code (`bootstrap/README.md`, README từng thành phần) hoặc trong thư mục runbook (dự kiến `runbooks/`, chốt khi viết trang đầu); `docs/` chỉ để local.
 
 ## Quyết định đã khóa
 

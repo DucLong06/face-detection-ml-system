@@ -8,7 +8,7 @@
 
 | Namespace | Công cụ | Vai trò |
 |---|---|---|
-| — (host) | k3s single server | cluster duy nhất; data trên disk lớn; StorageClass `local-path` |
+| — (host) | k3s single server | cluster duy nhất; toàn bộ data dir của k3s (datastore, containerd, PV `local-path`) trên disk lớn |
 | `argocd` | Argo CD 3.6 | app-of-apps, pull từ git, profile flags bật/tắt nhóm |
 | `cert-manager` | cert-manager | cert cho webhook / TLS nội bộ |
 | `istio-system` | Istio ambient (base, istiod, cni, ztunnel) | mesh không sidecar, mTLS |
@@ -27,8 +27,13 @@ Repo: `bootstrap/` (root chart, Application có sync-wave), `apps/` (values từ
 6. CI: test trong image (`--network none`), scan, lint chart, publish GHCR + cosign keyless chỉ trên `main`; action pin SHA.
 7. Bootstrap thật bằng Argo CD trên cluster, để Argo CD nhận lại các release đã cài tay.
 8. Exit test.
-9. **Preset profile cho máy ít RAM** (thêm 2026-12-02): file values mẫu bật/tắt nhóm component bằng `profiles.<tên>` của root chart (đã có `core`, `telemetry`), truyền qua `ROOT_EXTRA_VALUES`. Dự kiến 3 preset: `minimal` (chỉ `core`), `desk`, `lab`; đường dẫn dự kiến `bootstrap/profiles/<preset>.yaml`, chốt khi làm. Mỗi phase sau thêm cờ của nhóm mình vào preset. Tắt một nhóm thì Argo CD prune workload của nhóm đó.
-10. **Bảng UI / port** (thêm 2026-12-02): một bảng duy nhất trong `bootstrap/README.md` với cột *tên · URL hoặc port · truy cập qua đâu · user / secret lấy từ đâu*. T0a mở bảng với Argo CD và gateway; mỗi phase sau thêm dòng của mình. Bảng chỉ ghi **tên Secret và cách đọc**, không ghi giá trị.
+
+### Việc thêm (2026-12-02, không thuộc exit test)
+
+Hai việc dưới đây là task và bằng chứng tài liệu của T0a, không là điều kiện đóng T0a. Kiểm tra một nhóm bật lên rồi bị prune khi tắt được làm ở [T6a](phase-t6-observability-security.md), lúc có nhóm bật/tắt đầu tiên (`telemetry`).
+
+1. **Preset profile cho máy ít RAM**: file values mẫu bật/tắt nhóm component bằng `profiles.<tên>` của root chart (đã có `core`, `telemetry`), truyền qua `ROOT_EXTRA_VALUES`. Dự kiến 3 preset: `minimal` (chỉ `core`), `desk`, `lab`; đường dẫn dự kiến `bootstrap/profiles/<preset>.yaml`, chốt khi làm. Mỗi phase sau thêm cờ của nhóm mình vào preset. Tắt một nhóm thì Argo CD prune workload của nhóm đó.
+2. **Bảng UI / port**: một bảng duy nhất trong `bootstrap/README.md` với cột *tên · URL hoặc port · truy cập qua đâu · user / secret lấy từ đâu*. T0a mở bảng với Argo CD và gateway; mỗi phase sau thêm dòng của mình. Bảng chỉ ghi **tên Secret và cách đọc**, không ghi giá trị.
 
 ### Trạng thái thật (đến 2026-11-24)
 
@@ -36,7 +41,7 @@ Repo: `bootstrap/` (root chart, Application có sync-wave), `apps/` (values từ
 - Bước 4 trên cluster: Istio ambient + gateway đã cài bằng helm tay từ values trong `apps/`; `curl` qua gateway trả boxes; Host lạ → 404; metric ztunnel báo `mutual_tls`.
 - Bước 7: mới chạy `DRY_RUN` (server dry-run nhận cả 7 Application). Chưa có Application nào thật.
 - Bước 8: chưa đạt.
-- Bước 9, 10: chưa làm (mới thêm vào plan 2026-12-02).
+- Hai việc thêm (preset profile, bảng UI / port; xem mục «Việc thêm» phía trên): chưa làm, mới thêm vào plan 2026-12-02.
 - CI chạy trên GitHub: chưa có dữ liệu.
 - Việc mở trên host: lệnh `kubectl logs/exec` bị Forbidden (đã có script sửa cần quyền root, chưa xác nhận nguyên nhân); firewall host cần cho phép dải mạng pod/service.
 
@@ -48,8 +53,6 @@ Exit test:
 - [ ] Đổi `apps/face-detection/values.yaml` + push → pod mới < 10 phút, không `kubectl`
 - [x] Image chạy non-root, test trong image pass
 - [x] Request qua gateway là mTLS (ambient)
-- [ ] Mỗi preset profile bật lên được trên cluster trắng; tắt một nhóm thì workload của nhóm đó bị prune
-- [ ] Bảng UI / port có đủ dòng cho mọi UI đang chạy ở T0a
 
 Bằng chứng phải nộp khi đóng phase. Giá trị chỉ ghi sau khi đo thật trên cluster; file này không điền số dự kiến.
 
@@ -60,7 +63,7 @@ Bằng chứng phải nộp khi đóng phase. Giá trị chỉ ghi sau khi đo t
 | Thời gian từ `git push` (đổi `apps/**`) tới pod mới `Ready`, ngưỡng < 10 phút | giờ push so với `status.operationState.finishedAt` của Application và `status.startTime` của pod mới |
 | Số Application `Synced` + `Healthy` trên tổng số | `kubectl get applications -n argocd` |
 | RAM thật từng thành phần: Argo CD, istiod, istio-cni, ztunnel, gateway, face-detection | `kubectl top pod -A` khi cluster đã ổn định |
-| RAM node và RAM host còn trống với từng preset profile | `kubectl top node` và `free -m` trên host, mỗi preset một lần |
+| RAM node và RAM host còn trống với preset đang có ở T0a (`minimal`, chỉ `core`) | `kubectl top node` và `free -m` trên host; các phase sau đo lại với preset của nhóm mình |
 | Thời gian và kết quả từng job CI (`test`, `charts`, `publish`) | trang run của GitHub Actions |
 
 Screenshot cần chụp:

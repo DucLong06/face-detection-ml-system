@@ -27,7 +27,7 @@ Repo: `apps/telemetry/` (values), `bootstrap/templates/telemetry.yaml` (profile 
 
 1. **Script sinh secret**: `scripts/gen-secrets.sh` (tên dự kiến) sinh giá trị ngẫu nhiên (`openssl rand`) cho mọi secret phải tạo tay, bắt đầu với `grafana-admin` mà profile `telemetry` cần, ghi vào file `.env` (đã có trong `.gitignore`), rồi tạo Secret trong cluster từ file đó. Chạy lại không ghi đè giá trị đã có. Thay cho bước `kubectl create secret` gõ tay trong `bootstrap/README.md`. Từ T0b giá trị đi tiếp qua sealed-secrets; script vẫn là nơi sinh.
 2. **Bảng UI / port** (mở ở T0a): thêm Grafana, Prometheus, Alertmanager, Jaeger, Pushgateway.
-3. **Preset profile** (mở ở T0a): thêm cờ `telemetry` và `telemetry.gpuMetrics.enabled` vào preset phù hợp.
+3. **Preset profile** (mở ở T0a): thêm cờ `telemetry` và `telemetry.gpuMetrics.enabled` vào preset phù hợp. T6a là nơi chứng minh hành vi bật / tắt: bật `telemetry` thì workload của nhóm lên, tắt thì Argo CD prune.
 
 ### Tiêu chí xong
 
@@ -36,6 +36,7 @@ Exit test:
 - [ ] Trace của API thấy trong Jaeger
 - [ ] Log pod thấy trong Loki
 - [ ] Alert test bắn tới receiver
+- [ ] Bật profile `telemetry` bằng file preset (không `kubectl`) → workload của nhóm lên; tắt profile → Argo CD prune các workload đó
 - [ ] Script sinh secret chạy được trên máy trắng; `git status` không thấy file env; `git check-ignore` xác nhận file bị ignore
 
 Bằng chứng phải nộp khi đóng phase. Giá trị chỉ ghi sau khi đo thật trên cluster; file này không điền số dự kiến.
@@ -46,6 +47,7 @@ Bằng chứng phải nộp khi đóng phase. Giá trị chỉ ghi sau khi đo t
 | Độ trễ log: từ lúc pod ghi một dòng có marker tới khi query ra trong Loki | ghi marker kèm timestamp, lặp query LogQL tới khi thấy |
 | Thời gian alert test: từ lúc điều kiện đúng tới khi receiver nhận | giờ tạo điều kiện so với giờ nhận ở receiver |
 | Số target `up` trên tổng số target | PromQL `count(up == 1)` và `count(up)` |
+| Thời gian từ push đổi cờ `telemetry` tới khi workload nhóm lên (bật) và tới khi bị prune (tắt) | giờ push so với `status.operationState.finishedAt` của Application sync; đo cả hai chiều: sau khi bật và sau khi tắt |
 | 8 gauge `gpu_*` có trên Pushgateway và khớp `nvidia-smi` trên host | so `gpu_memory_used_mebibytes`, `gpu_temperature_celsius` với output `nvidia-smi` cùng lúc |
 | RAM thật từng pod namespace `observability` | `kubectl top pod -n observability` |
 | Dung lượng PVC đã dùng của Prometheus, Loki, Jaeger sau một ngày chạy | `kubectl exec ... df -h` hoặc metric `kubelet_volume_stats_used_bytes` |
