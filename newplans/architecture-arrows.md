@@ -183,12 +183,12 @@ Hình: [`v3-06-deployment.png`](diagrams/v3/v3-06-deployment.png) · generator [
 | 3 | `PUSH IF CLEAN` | GitHub Actions | GHCR | Đẩy image đã scan sạch, ký cosign keyless | trên `main`, sau scan sạch |
 | 4 | `PULL MANIFESTS` | GitHub | Argo CD (namespace `argocd`) | Argo CD kéo manifest từ git, chiều outbound (đứt nét) | khi có commit mới trên git |
 | 5 | `PULL IMAGES` | GHCR | k3s server trên host | containerd của k3s kéo image, chiều outbound (đứt nét) | khi workload cần image |
-| 6 | `ADMIN ACCESS` | Admin (chip `admin`), xuyên qua thanh Tailscale và đường SSO | Argo CD | Admin vào UI quản trị (Argo CD, Keycloak, policy); chỉ qua Tailscale | mỗi khi admin vào UI quản trị |
-| 7 | `SCHEDULE INGEST` | Data engineer (chip `data-engineer`), xuyên qua thanh Tailscale và đường SSO | thanh Argo Workflows (namespace `argo`) | Đặt lịch ingest và job data (CronWorkflow) | chưa chốt (lịch CronWorkflow chưa ghi trong plan) |
-| 8 | `LAUNCH TRAINING` | Data scientist (chip `data-scientist`), xuyên qua thanh Tailscale và đường SSO | thanh Argo Workflows | Khởi chạy workflow train (kèm Optuna trials) | thủ công, do Data scientist |
-| 9 | `APPROVE PROMOTE` | ML engineer (chip `ml-engineer`), xuyên qua thanh Tailscale và đường SSO | thanh Argo Workflows | Resume / stop bước `suspend` của workflow retrain (human gate) | mỗi lần retrain, sau khi canary được phân tích (A12) |
-| 10 | `VIEW DASHBOARDS` | Data analyst (chip `data-analyst`), xuyên qua thanh Tailscale và đường SSO | Grafana (namespace `observability`) | Xem dashboard | khi cần xem |
-| 11 | `SSO LOGIN` | đường cam chấm cắt ngang 5 mũi tên của người (các UI Argo CD, Argo Workflows, Grafana) | Keycloak (namespace `keycloak`, profile SEC) | UI chuyển người dùng sang Keycloak đăng nhập OIDC; role quyết định mở được gì | mỗi lần đăng nhập UI, từ T0b |
+| 6 | `ADMIN ACCESS` | Admin (chip `admin`), xuyên qua thanh Tailscale | Argo CD | Admin vào UI quản trị (Argo CD, Keycloak, policy); chỉ qua Tailscale | mỗi khi admin vào UI quản trị |
+| 7 | `SCHEDULE INGEST` | Data engineer (chip `data-engineer`), xuyên qua thanh Tailscale | thanh Argo Workflows (namespace `argo`) | Đặt lịch ingest và job data (CronWorkflow) | chưa chốt (lịch CronWorkflow chưa ghi trong plan) |
+| 8 | `LAUNCH TRAINING` | Data scientist (chip `data-scientist`), xuyên qua thanh Tailscale | thanh Argo Workflows | Khởi chạy workflow train (kèm Optuna trials) | thủ công, do Data scientist |
+| 9 | `APPROVE PROMOTE` | ML engineer (chip `ml-engineer`), xuyên qua thanh Tailscale | thanh Argo Workflows | Resume / stop bước `suspend` của workflow retrain (human gate) | mỗi lần retrain, sau khi canary được phân tích (A12) |
+| 10 | `VIEW DASHBOARDS` | Data analyst (chip `data-analyst`), xuyên qua thanh Tailscale | Grafana (namespace `observability`) | Xem dashboard | khi cần xem |
+| 11 | `SSO LOGIN` | đầu phải của thanh Tailscale: năm người đã qua VPN (đường cam chấm, không cắt mũi tên nào) | Keycloak (namespace `keycloak`, profile SEC) | Sau VPN, người dùng đăng nhập OIDC ở Keycloak; role quyết định mở được gì ở UI | mỗi lần đăng nhập UI, từ T0b |
 | 12 | `POST IMAGE` | API client (chip `user`) | Cloudflare Tunnel | Gửi ảnh tới API inference; role `user` không đi qua Tailscale | mỗi request inference, chỉ khi tunnel demo đang bật |
 | 13 | `EXPOSE /DETECT` | Cloudflare Tunnel | Gateway (namespace `istio-ingress`) | Mở tạm endpoint `/detect` ra ngoài, không mở inbound port (đứt nét) | chỉ khi demo; mặc định tắt (T6b) |
 | 14 | `BOOTSTRAP ONCE` | Dev tools trên host | Argo CD | `scripts/bootstrap-cluster.sh` cài Argo CD rồi áp root chart app-of-apps | một lần cho mỗi cluster trắng |
@@ -215,14 +215,15 @@ Hình: [`v3-06-deployment.png`](diagrams/v3/v3-06-deployment.png) · generator [
 | 35 | `MLFLOW ARTIFACTS` | SeaweedFS | restic | Artifact của MLflow nằm trên S3 đưa vào bản backup (đứt nét) (dự kiến) | mỗi đêm (T6b) |
 | 36 | `NIGHTLY BACKUP` | restic (namespace `data`, dự kiến) | VPS | Repository restic trên VPS; VPS chỉ là đích backup (đứt nét) | mỗi đêm (T6b) |
 | 37 | `HOURLY BATCH` | SeaweedFS | Evidently | Cửa sổ feature log Parquet theo giờ để so drift | mỗi giờ (CronJob, T4) |
-| 38 | `FILE HANDOFF` | Remote GPU và Colab (hai đường, một nhãn) | MLflow 3 | Thư mục `handoff/<ngày>-<job>/` được import vào MLflow; không có đường mạng nào vào cluster (đứt nét) | thủ công, khi có chạy lane từ xa |
+| 38 | `FILE HANDOFF` | Remote GPU và Colab (hai nhánh nhập một thân, một nhãn, một đầu mũi tên) | MLflow 3 | Thư mục `handoff/<ngày>-<job>/` được import vào MLflow; không có đường mạng nào vào cluster (đứt nét) | thủ công, khi có chạy lane từ xa |
 | 39 | `LOGS + TRACES` | FastAPI (namespace `face-detection`) | OTel Collector | Trace OTLP của API và log pod do collector tail | liên tục |
-| 40 | `ROUTE /DETECT` | Gateway | FastAPI | HTTPRoute đưa request inference tới API | mỗi request inference |
-| 41 | `SPLIT BY WEIGHT` | Gateway | stable + candidate (KServe IS) | HTTPRoute chia traffic theo weight giữa hai InferenceService | mỗi request, từ T3 |
-| 42 | `LOG FEATURE ROW` | stable + candidate (KServe IS) | SeaweedFS | Mỗi request ghi một feature row ra S3 Parquet | mỗi request, từ T3 |
-| 43 | `RECONCILE IS` | KServe (namespace `kserve`) | stable + candidate (KServe IS) | Controller Standard mode dựng và giữ hai InferenceService (đứt nét) | khi spec InferenceService đổi, từ T3 |
-| 44 | `ADMIT SIGNED ONLY` | Kyverno CEL | khung "mọi pod trong mọi namespace" | Chỉ nhận image đã ký lúc admission | mỗi lần tạo / cập nhật workload, từ T0b |
-| 45 | `DECRYPT SECRETS` | sealed-secrets | khung "mọi pod trong mọi namespace" | Giải mã SealedSecret trong git thành Secret (đứt nét) | khi secret được áp vào cluster, từ T0b |
+| 40 | `SCRAPE /METRICS` | FastAPI (namespace `face-detection`) | Prometheus | Prometheus scrape `/metrics` của API qua ServiceMonitor của chart face-detect (đã có trong git, `monitoring.enabled`) | mỗi 30 giây (`monitoring.serviceMonitor.interval` của chart) |
+| 41 | `ROUTE /DETECT` | Gateway | FastAPI | HTTPRoute đưa request inference tới API | mỗi request inference |
+| 42 | `SPLIT BY WEIGHT` | Gateway | stable + candidate (KServe IS) | HTTPRoute chia traffic theo weight giữa hai InferenceService | mỗi request, từ T3 |
+| 43 | `LOG FEATURE ROW` | stable + candidate (KServe IS) | SeaweedFS | Mỗi request ghi một feature row ra S3 Parquet | mỗi request, từ T3 |
+| 44 | `RECONCILE IS` | KServe (namespace `kserve`) | stable + candidate (KServe IS) | Controller Standard mode dựng và giữ hai InferenceService (đứt nét) | khi spec InferenceService đổi, từ T3 |
+| 45 | `ADMIT SIGNED ONLY` | Kyverno CEL | khung "mọi pod trong mọi namespace" | Chỉ nhận image đã ký lúc admission | mỗi lần tạo / cập nhật workload, từ T0b |
+| 46 | `DECRYPT SECRETS` | sealed-secrets | khung "mọi pod trong mọi namespace" | Giải mã SealedSecret trong git thành Secret (đứt nét) | khi secret được áp vào cluster, từ T0b |
 
 Không tính (không phải mũi tên): `EVERY POD IN EVERY NAMESPACE` (caption của khung), `SHARED PLATFORM · ARROWS OMITTED` và dòng chú thích dưới nó, nhãn hai khung (`THE HOST · …`, `K3S CLUSTER · ONE LANE = ONE NAMESPACE`), hai dòng ghi chú vùng (`OUTSIDE THE MACHINE · …`, `OFF THE MACHINE · …`), tên và trạng thái namespace, bảng KEYCLOAK ROLES, bảng HOW TO READ THE PLACES, legend.
 
@@ -230,7 +231,7 @@ Mũi tên không nhãn: không có.
 
 Node không có mũi tên, nằm trên kệ `SHARED PLATFORM · ARROWS OMITTED` (2 node): **cert-manager** (cấp cert TLS cho webhook) và **Istio ambient** (mTLS giữa mọi pod). Cả hai phục vụ toàn cluster nên không vẽ đường riêng. Mọi node khác có ít nhất một mũi tên có nhãn; generator tự đếm sau mỗi lần render (`isolated=0`).
 
-Có thật trong plan nhưng hình không vẽ, để hình còn đọc được: Prometheus scrape `/metrics` của FastAPI qua ServiceMonitor; gpu-metrics đọc `nvidia-smi` của host (ghi ở caption); MLflow ghi run vào CloudNativePG và artifact vào SeaweedFS; KServe kéo model từ S3; Evidently đọc thêm Gold snapshot làm reference; bot commit weight canary vào git; lakeFS cũng dùng Postgres của CloudNativePG.
+Có thật trong plan nhưng hình không vẽ, để hình còn đọc được: gpu-metrics đọc `nvidia-smi` của host (ghi ở caption); MLflow ghi run vào CloudNativePG và artifact vào SeaweedFS; KServe kéo model từ S3; Evidently đọc thêm Gold snapshot làm reference; bot commit weight canary vào git; lakeFS cũng dùng Postgres của CloudNativePG.
 
 **(dự kiến)** — plan chưa chốt, hình vẽ theo phương án hợp lý nhất và ghi rõ ở đây:
 
@@ -239,7 +240,7 @@ Có thật trong plan nhưng hình không vẽ, để hình còn đọc được
 - `MLFLOW ARTIFACTS`: plan T6b ghi backup "Postgres dump, MLflow, key cần thiết"; hình hiểu "MLflow" là artifact trên SeaweedFS (T2). Key cần thiết không vẽ.
 - Pod của data jobs và train step vẽ trong namespace `argo`, nơi plan đặt Argo Workflows.
 - Năm role vào UI đều vẽ qua Tailscale: plan chỉ ghi UI admin đi qua Tailscale và không mở inbound, nên không có đường nào khác vào máy.
-- Đường SSO cắt cả mũi tên vào Argo Workflows: T0b bước 5 mới chỉ nêu OIDC cho Grafana, Argo CD, MLflow.
+- Đường `SSO LOGIN` rời thanh Tailscale cho cả năm người, kể cả ba người vào Argo Workflows: T0b bước 5 mới chỉ nêu OIDC cho Grafana, Argo CD, MLflow.
 - Nơi chạy connector của Cloudflare Tunnel.
 
 ## Đối chiếu số dòng
@@ -251,7 +252,7 @@ Có thật trong plan nhưng hình không vẽ, để hình còn đọc được
 | v3-03 | `v3_03_drift.py` | 23 (loại thêm 1) | 23 |
 | v3-04 | `v3_04_roadmap.py` | 12 (loại thêm 0) | 12 |
 | v3-05 | `flow.py` | 10 (loại thêm 0) | 10 |
-| v3-06 | `v3_06_deployment.py` | 45 (loại thêm 1) | 45 |
-| **Tổng** | | **152** | **152** |
+| v3-06 | `v3_06_deployment.py` | 46 (loại thêm 1) | 46 |
+| **Tổng** | | **153** | **153** |
 
 Cách đếm: đếm các lời gọi `hlabel(...)` / `vlabel(...)` trong generator (kể cả trong vòng lặp), trừ nhãn không nằm trên mũi tên; đối chiếu lại với số nhãn trong SVG / HTML đã render.
