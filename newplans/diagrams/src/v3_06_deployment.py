@@ -438,7 +438,7 @@ G = f"""
         <text x="32" y="1412" fill="{MUTED}" font-size="8" font-family="{MONO}" letter-spacing="0.18em">LEGEND</text>"""
 x = 32
 for kind, text in [("main", "Action by a person or a tool"), ("data", "Request or data flow"), ("drift", "Drift signal"),
-                   ("support", "Pull, schedule, query, backup, handoff"), ("sso", "Keycloak SSO login"),
+                   ("support", "Support: pull, schedule, store, query, backup, handoff, demo tunnel"), ("sso", "Keycloak SSO login"),
                    ("frame", "Machine or cluster boundary"), ("git", "Namespace in git today"),
                    ("plan", "Namespace planned")]:
     if kind == "frame":
