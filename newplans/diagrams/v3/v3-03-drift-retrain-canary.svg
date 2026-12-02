@@ -184,7 +184,7 @@
         <line x1="940" y1="744" x2="1210" y2="744" stroke="rgba(191,69,32,0.45)" stroke-width="1"/>
         <text x="940" y="762" fill="#bf4520" font-size="10" font-weight="600" font-family="'Geist Mono', monospace">admin</text>
         <text x="940" y="778" fill="#2d3142" font-size="9.5" font-family="'Geist', sans-serif">Argo Workflows UI, policies</text>
-        <text x="940" y="792" fill="#4f5d75" font-size="9.5" font-family="'Geist', sans-serif">only over Tailscale</text>
+        <text x="940" y="792" fill="#4f5d75" font-size="9.5" font-family="'Geist', sans-serif">port-forward on the host, no VPN</text>
 
         <!-- Legend -->
         <line x1="40" y1="820" x2="1468" y2="820" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>

@@ -227,7 +227,7 @@ L += hlabel(1180, 126, "KEYCLOAK SSO · user CALLS THE API · ml-engineer APPROV
 roles = [("user", "POST /detect through the gateway", "never sees the canary split"),
          ("ml-engineer", "approves promote or rollback", "resumes the suspended workflow"),
          ("data-engineer", "owns the Gold reference window", "the baseline Evidently compares to"),
-         ("admin", "Argo Workflows UI, policies", "only over Tailscale")]
+         ("admin", "Argo Workflows UI, policies", "port-forward on the host, no VPN")]
 R = f"""
         <text x="40" y="732" fill="{MUTED}" font-size="8" font-weight="600" font-family="{MONO}" letter-spacing="0.18em">KEYCLOAK ROLES · WHO CAN MOVE THE LOOP</text>"""
 for i, (role, l1, l2) in enumerate(roles):

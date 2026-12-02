@@ -47,7 +47,15 @@ used_icons = {}
 AVOID = re.compile(os.environ["DIAGRAM_AVOID_RE"], re.I) if os.environ.get("DIAGRAM_AVOID_RE") else None
 
 
+# Drawn here because the skill's icon sheet has no "drive inside a backup loop".
+LOCAL_ICONS = {"backup-loop": '<path d="M4 12a8 8 0 1 0 2.6 -5.9" /> <path d="M6.6 2.6v3.5h3.5" /> '
+                              '<path d="M8.5 10.5a1 1 0 0 1 1 -1h5a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1z" /> '
+                              '<path d="M10.7 12l0 .01" />'}
+
+
 def stroke_icon(name):
+    if name in LOCAL_ICONS:
+        return LOCAL_ICONS[name]
     m = re.search(r"^### %s\n.*?```svg\n<svg[^>]*>(.*?)</svg>" % re.escape(name), ICONS_MD, re.S | re.M)
     assert m, name
     return m.group(1).strip()
@@ -159,7 +167,7 @@ def arrow(label, src, dst, d, kind="main", lab=None, via=(), bg=PAPER):
 GROUPS = {"every-pod": "bracket: every pod in every namespace"}
 
 
-def node(nid, cx, y, icon, name, cap="", kind="logo", tint=None):
+def node(nid, cx, y, icon, name, cap="", kind="logo", tint=None, cap2=""):
     """Icon-only node: no card, just the logo with a bold name and a mono caption."""
     NODE[nid] = name
     if kind == "logo":
@@ -168,9 +176,10 @@ def node(nid, cx, y, icon, name, cap="", kind="logo", tint=None):
         s = stroke(icon, cx - 18, y, 36, tint or INK)
     s += (f'\n        <text x="{cx}" y="{y + 50}" fill="{INK}" font-size="11" font-weight="600" '
           f'font-family="{SANS}" text-anchor="middle">{name}</text>')
-    if cap:
-        s += (f'\n        <text x="{cx}" y="{y + 62}" fill="{MUTED}" font-size="8" font-family="{MONO}" '
-              f'text-anchor="middle">{cap}</text>')
+    for dy, line in ((62, cap), (74, cap2)):
+        if line:
+            s += (f'\n        <text x="{cx}" y="{y + dy}" fill="{MUTED}" font-size="8" font-family="{MONO}" '
+                  f'text-anchor="middle">{line}</text>')
     N.append(s)
 
 
@@ -187,12 +196,12 @@ def persona(nid, cx, y, name, role, chip_col=ACCENT):
     N.append(s)
 
 
-def bar(nid, x, y, w, h, icon, name, cap, tx, fill):
+def bar(nid, x, y, w, h, icon, name, cap, tx, fill, kind="logo"):
     """A wide node that several arrows land on or pass through (same shape as the v3-01 bar)."""
     NODE[nid] = name
     s = (f'\n        <rect x="{x}" y="{y}" width="{w}" height="{h}" rx="6" fill="{fill}" '
          f'stroke="rgba(45,49,66,0.30)" stroke-width="1"/>')
-    s += logo(icon, tx, y + (h - 22) // 2, 22)
+    s += (logo if kind == "logo" else stroke)(icon, tx, y + (h - 22) // 2, 22)
     s += (f'\n        <text x="{tx + 30}" y="{y + h / 2 - 2:g}" fill="{INK}" font-size="11.5" font-weight="600" '
           f'font-family="{SANS}">{name}</text>')
     s += (f'\n        <text x="{tx + 30}" y="{y + h / 2 + 11:g}" fill="{MUTED}" font-size="8" '
@@ -283,9 +292,10 @@ node("ghcr", OX, 570, "github", "GHCR", "signed images")
 node("tunnel", 1616, T, "cloud", "Cloudflare Tunnel", "demo only · off by default", kind="stroke")
 
 # ------------------------------------------------------------------ host OS, outside the cluster
-bar("tailscale", 540, 162, 805, 32, "tailscale", "Tailscale", "host VPN · every person logs in here first", 912, PAPER)
+bar("portforward", 540, 162, 805, 32, "desktop", "kubectl port-forward",
+    "localhost only · five UI roles enter here · no VPN, no inbound port", 912, PAPER, kind="stroke")
 node("devtools", HX, 166, "terminal", "Dev tools", "helm · kubectl · script", kind="stroke")
-node("gpu", HX, A2, "nvidia", "Local GPU", "one GPU · class nvidia")
+node("gpu", HX, A2, "nvidia", "Local GPU", "NVIDIA GPU · driver pinned", cap2="runtime class nvidia")
 node("k3s", HX, 570, "k3s", "k3s server", "containerd · local-path")
 node("disk", HX, 700, "volume", "Large disk", "k3s state · images · PVCs", kind="stroke")
 
@@ -293,7 +303,7 @@ node("disk", HX, 700, "volume", "Large disk", "k3s state · images · PVCs", kin
 node("argocd", 507, A1, "argocd", "Argo CD", "app-of-apps · profile flags")
 bar("argo", 610, A1, 308, 44, "argo", "Argo Workflows", "cron · train + retrain · suspend gate · events", 620,
     "rgba(45,49,66,0.05)")
-node("train", 664, A2, "pytorch", "train step", "profile TRAIN · GPU")
+node("train", 664, A2, "pytorch", "train step", "PyTorch + Ultralytics")
 node("datajob", 806, A2, "duckdb", "data jobs", "PyIceberg · DuckDB · GX")
 node("pushgateway", 1060, A1, "prometheus", "Pushgateway", "batch metrics")
 node("prometheus", 1176, A1, "prometheus", "Prometheus", "+ Alertmanager")
@@ -311,7 +321,7 @@ node("lakekeeper", 664, B1, "lakekeeper", "Lakekeeper", "Iceberg catalog")
 node("lakefs", 928, B1, "lakefs", "lakeFS", "data versions")
 node("seaweedfs", 1060, B1, "seaweedfs", "SeaweedFS", "S3 objects")
 node("cnpg", 664, B2, "cnpg", "CloudNativePG", "Postgres · also MLflow")
-node("restic", 806, B2, "restic", "restic", "CronJob · T6b · provisional")
+node("restic", 806, B2, "backup-loop", "restic", "CronJob · T6b · provisional", kind="stroke")
 node("fastapi", 1408, B1, "fastapi", "FastAPI", "chart + HTTPRoute")
 node("isvc", 1290, B2, "kserve", "stable + candidate", "KServe IS · T3 planned")
 node("gateway", 1616, B1, "istio", "Gateway", "ClusterIP :8080")
@@ -338,14 +348,14 @@ arrow("PUSH IF CLEAN", "actions", "ghcr", f"M {OX},502 V 564", lab=("v", OX, 533
 arrow("PULL MANIFESTS", "github", "argocd", f"M 116,{A1 + 18} H 483", "support", ("h", 164, A1 + 18))
 arrow("PULL IMAGES", "ghcr", "k3s", "M 116,588 H 266", "support", ("h", 164, 588))
 
-# people: every one of them passes the Tailscale bar; the SSO line leaves that bar for Keycloak
+# people: the five UI roles pass the port-forward bar on the host; the SSO line leaves that bar for Keycloak
 arrow("ADMIN ACCESS", "admin", "argocd", f"M 560,98 V {A1 + 10} Q 560,{A1 + 18} 552,{A1 + 18} H 531",
-      lab=("v", 560, 124, "left"), via="tailscale")
-arrow("SCHEDULE INGEST", "data-engineer", "argo", f"M 638,98 V {A1}", lab=("v", 638, 124), via="tailscale")
-arrow("LAUNCH TRAINING", "data-scientist", "argo", f"M 747,98 V {A1}", lab=("v", 747, 124), via="tailscale")
-arrow("APPROVE PROMOTE", "ml-engineer", "argo", f"M 856,98 V {A1}", lab=("v", 856, 124), via="tailscale")
-arrow("VIEW DASHBOARDS", "data-analyst", "grafana", f"M 1292,98 V {A1 - 6}", lab=("v", 1292, 124), via="tailscale")
-arrow("SSO LOGIN", "tailscale", "keycloak", f"M 1345,178 H 1522 Q 1530,178 1530,186 V {A1 - 6}", "sso", ("h", 1438, 178))
+      lab=("v", 560, 124, "left"), via="portforward")
+arrow("SCHEDULE INGEST", "data-engineer", "argo", f"M 638,98 V {A1}", lab=("v", 638, 124), via="portforward")
+arrow("LAUNCH TRAINING", "data-scientist", "argo", f"M 747,98 V {A1}", lab=("v", 747, 124), via="portforward")
+arrow("APPROVE PROMOTE", "ml-engineer", "argo", f"M 856,98 V {A1}", lab=("v", 856, 124), via="portforward")
+arrow("VIEW DASHBOARDS", "data-analyst", "grafana", f"M 1292,98 V {A1 - 6}", lab=("v", 1292, 124), via="portforward")
+arrow("SSO LOGIN", "portforward", "keycloak", f"M 1345,178 H 1522 Q 1530,178 1530,186 V {A1 - 6}", "sso", ("h", 1438, 178))
 arrow("POST IMAGE", "api-client", "tunnel", f"M 1496,{T + 18} H 1590", lab=("h", 1543, T + 18))
 arrow("EXPOSE /DETECT", "tunnel", "gateway", f"M 1616,98 V {B1 - 6}", "support", ("v", 1616, 124))
 
@@ -427,8 +437,9 @@ for i, (role, l1, l2) in enumerate(roles):
 notes = [("in git", "bootstrap/ + apps/ define it today", "kube-system ships with k3s itself"),
          ("planned", "named in the phase plans", "the name is fixed when the phase is built"),
          ("profiles", "git flags switch groups on and off", "telemetry (off by default) · SEC · TRAIN, Argo CD prunes"),
-         ("exposure", "gateway is ClusterIP, no host port", "people over Tailscale, tunnel only for a demo"),
-         ("GPU + disk", "one GPU tenant at a time: the train step", "all k3s data sits on the large disk")]
+         ("exposure", "gateway is ClusterIP, no host port", "UIs by port-forward on the host, tunnel only for a demo"),
+         ("GPU + disk", "one GPU tenant: runtime class nvidia + gpu-guard, no device plugin",
+          "profile TRAIN · all k3s data sits on the large disk")]
 R += f"""
         <text x="32" y="1310" fill="{MUTED}" font-size="8" font-weight="600" font-family="{MONO}" letter-spacing="0.18em">HOW TO READ THE PLACES</text>"""
 for i, (key, l1, l2) in enumerate(notes):
@@ -465,9 +476,10 @@ body = (Z + "\n\n        <!-- Connectors -->" + E + "\n\n        <!-- Action lab
 
 slug, out_name = "deployment", "v3-06-deployment"
 title = "What runs where, and who gets in: host, namespaces, people"
-desc = ("Deployment view of the face detection MLOps platform: one machine hosts Tailscale, dev tools, a single GPU and "
-        "one large disk next to a single-node k3s cluster split into namespaces; five of the six Keycloak roles enter over "
-        "Tailscale and SSO, the sixth (API clients) only through an optional demo tunnel; GitHub, GHCR, a backup VPS and a manual remote GPU "
+desc = ("Deployment view of the face detection MLOps platform: one machine hosts dev tools, a single GPU and "
+        "one large disk next to a single-node k3s cluster split into namespaces; five of the six Keycloak roles open their UI on the host "
+        "through kubectl port-forward and SSO, with no VPN and no inbound port, the sixth (API clients) only through an optional demo tunnel; "
+        "GitHub, GHCR, a backup VPS and a manual remote GPU "
         "lane stay outside, and the cluster only dials out.")
 html = TEMPLATE
 html = html.replace("<title>Diagram</title>", f"<title>{title} · Face Detection ML System</title>")

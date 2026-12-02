@@ -179,7 +179,7 @@ persona(748, 24, "Data scientist", "data-scientist")
 persona(1076, 24, "API client", "user")
 persona(1240, 24, "ML engineer", "ml-engineer")
 persona(1474, 24, "Data analyst", "data-analyst")
-persona(84, 884, "Admin", "admin")
+persona(132, 884, "Admin", "admin")
 
 # ------------------------------------------------------------------ nodes
 node(132, 176, "github", "GitHub", "monorepo")
@@ -187,7 +187,6 @@ node(132, 280, "githubactions", "GitHub Actions", "build + test")
 node(132, 384, "grype", "Grype", "fails on critical CVE")
 node(132, 488, "github", "GHCR", "image + SBOM")
 node(132, 592, "cosign", "cosign", "keyless signature")
-node(212, 884, "tailscale", "Tailscale", "admin VPN")
 node(132, 980, "server", "VPS", "restic backup", kind="stroke")
 
 node(412, 176, "file", "WIDER FACE", "batch dataset", kind="stroke")
@@ -199,7 +198,7 @@ node(432, 590, "seaweedfs", "SeaweedFS", "S3 objects", small=True)
 node(512, 590, "lakekeeper", "Lakekeeper", "Iceberg catalog", small=True)
 node(592, 590, "cnpg", "CloudNativePG", "SQL backends", small=True)
 
-node(748, 176, "pytorch", "PyTorch", "GPU train job")
+node(748, 176, "pytorch", "PyTorch", "+ Ultralytics · GPU job")
 node(868, 176, "optuna", "Optuna", "HPO")
 node(748, 300, "onnx", "ONNX export", "+ cosign sign")
 node(748, 424, "mlflow", "MLflow 3", "registry · aliases")
@@ -241,8 +240,7 @@ E += edge("M 748,98 V 170")
 E += edge("M 1076,98 V 170")
 E += edge("M 1240,98 V 732")
 E += edge("M 1474,98 V 314")
-E += edge("M 110,902 H 186")
-E += edge("M 238,902 H 346")
+E += edge("M 158,902 H 346")                                                               # on the host only, no VPN
 # delivery
 E += edge("M 132,246 V 274")
 E += edge("M 132,350 V 378")
@@ -298,8 +296,7 @@ L += vlabel(748, 150, "LAUNCH TRAINING")
 L += vlabel(1076, 150, "POST IMAGE")
 L += vlabel(1474, 150, "VIEW DASHBOARDS", side="left", bg=ZF)
 L += vlabel(1240, 708, "APPROVE PROMOTE", bg=PAPER)
-L += hlabel(148, 902, "VPN LOGIN", bg=PAPER)
-L += hlabel(292, 902, "ADMIN ACCESS", bg=PAPER)
+L += hlabel(252, 902, "PORT-FORWARD", bg=PAPER)
 L += vlabel(132, 260, "RUN CI")
 L += vlabel(132, 364, "SCAN IMAGE")
 L += vlabel(132, 468, "PUSH IF CLEAN")
@@ -346,7 +343,7 @@ roles = [("user", "inference API only", "POST /detect through the gateway"),
          ("data-engineer", "ingest + medallion jobs", "lakeFS versions, Iceberg catalog"),
          ("data-scientist", "launch training, Optuna trials", "MLflow runs, read Gold"),
          ("ml-engineer", "KServe serving, Evidently, MLflow", "approves promote or rollback"),
-         ("admin", "everything, only over Tailscale", "Argo CD, Keycloak, policies")]
+         ("admin", "everything, on the host only", "port-forward: Argo CD, Keycloak, policies")]
 R = f"""
         <text x="32" y="1070" fill="{MUTED}" font-size="8" font-weight="600" font-family="{MONO}" letter-spacing="0.18em">KEYCLOAK ROLES · WHAT EACH ONE OPENS</text>"""
 for i, (role, l1, l2) in enumerate(roles):
