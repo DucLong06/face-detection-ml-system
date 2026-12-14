@@ -3,7 +3,7 @@ uvicorn==0.32.0
 gunicorn==23.0.0
 fastapi==0.115.3
 loguru==0.7.2
-python-multipart==0.0.12
+python-multipart==0.0.31
 opentelemetry-api
 opentelemetry-sdk
 opentelemetry-instrumentation-fastapi
