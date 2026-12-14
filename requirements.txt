@@ -11,7 +11,7 @@ opentelemetry-exporter-jaeger
 opentelemetry-instrumentation-logging 
 opentelemetry-exporter-otlp==1.24.0
 opentelemetry-exporter-otlp-proto-grpc
-ansible==8.3.0
+ansible==12.2.0
 requests==2.31.0
 google-auth==2.28.1
 pytest==7.4.0
